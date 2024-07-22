@@ -123,3 +123,17 @@ The output of the above command looks like
 
 ```
 
+The below output confirms that the handshake is successful
+```text
+2024-07-22T10:30:43.778737Z TRACE polkadot_peer: ===============================
+2024-07-22T10:30:43.778746Z TRACE polkadot_peer: Handshake succesfully completed
+2024-07-22T10:30:43.778758Z TRACE polkadot_peer: ===============================
+
+```
+
+
+Sending hello message fail with the below error
+
+```text
+2024-07-22T10:30:43.897020Z ERROR lib_noise_peer::noiseio: Error while reading noise frame data length Connection reset by peer (os error 54)
+```
