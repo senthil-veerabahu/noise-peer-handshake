@@ -32,7 +32,7 @@ async fn main() {
             NoisePeer::<TCPConfig>::negotiate(&mut future_io_tcpstream).await?;
             let init_data: lib_noise_peer::noisepeer::NoiseInitData<TCPConfig> = (future_io_tcpstream.0, id_keys, "Noise_XX_25519_ChaChaPoly_SHA256".to_owned());
             let mut noise_peer: NoisePeer<TCPConfig> = init_data.try_into()?;
-            noise_peer.execute_handshake().await?;
+            noise_peer.execute_handshake(true).await?;
             trace!("===============================");
             trace!("Handshake succesfully completed");
             trace!("===============================");

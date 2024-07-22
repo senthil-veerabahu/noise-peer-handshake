@@ -260,27 +260,27 @@ impl<'a, T, I> Future for NoiseFrameRead<'a, T, I> where I: AsyncRead + Unpin {
     }
 }
 
-/*#[tokio::test]
+/*#[tokio::tests]
 async fn test_noise_frame_reader() {
     use tokio::io::{self, AsyncReadExt};
-    let mut f = File::open("./test-data/frame.txt").await.unwrap();
+    let mut f = File::open("./tests-data/frame.txt").await.unwrap();
     let mut body_bytes = vec![0; 1000 as usize];
     NoiseFrameRead(&mut f, 10, ReadBuf::new(&mut body_bytes), PhantomData::<TCPConfig>).await;
     let mut file_content = vec![];
 
-    let mut f = File::open("./test-data/frame.txt").await.unwrap();
+    let mut f = File::open("./tests-data/frame.txt").await.unwrap();
     f.read_to_end(&mut file_content).await;
     file_content.truncate(1000);
     assert_eq!(body_bytes, file_content);
 }
 */
-/*#[tokio::test]
+/*#[tokio::tests]
 async fn test_noise_frame_length_reader() {
-    let mut f = File::open("./test-data/length.txt").await.unwrap();
+    let mut f = File::open("./tests-data/length.txt").await.unwrap();
     let mut body_bytes = vec![0; 2 as usize];
     NoiseLengthRead(&mut f, ReadBuf::new(&mut body_bytes)).await;
     let mut body_bytes = vec![0 as u8; 0];
-    let mut f = File::open("./test-data/length.txt").await.unwrap();
+    let mut f = File::open("./tests-data/length.txt").await.unwrap();
     f.read_to_end(&mut body_bytes).await;
     body_bytes.truncate(2);
     let length = String::from_utf8(body_bytes).unwrap().parse::<u16>().unwrap();
@@ -288,9 +288,9 @@ async fn test_noise_frame_length_reader() {
     assert_eq!(u16::to_be_bytes(length), r);
 }*/
 
-/*#[tokio::test]
+/*#[tokio::tests]
 async fn test_noise_frame_length_write() {
-    let mut f = File::create("./test-data/length_write.txt").await.unwrap();
+    let mut f = File::create("./tests-data/length_write.txt").await.unwrap();
     let mut write = NoiseLengthWrite(&mut f, 10);
     (&mut write).await;
     &mut write.flush().await;
@@ -299,7 +299,7 @@ async fn test_noise_frame_length_write() {
 
 
     //f.flush().await;
-    let mut f = File::open("./test-data/length_write.txt").await.unwrap();
+    let mut f = File::open("./tests-data/length_write.txt").await.unwrap();
     let mut length_bytes = vec![0; 0];
     f.read_to_end(&mut length_bytes).await;
     //let length = String::from_utf8(length_bytes).unwrap().parse::<u16>().unwrap();

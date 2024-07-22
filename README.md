@@ -61,12 +61,12 @@ Make sure 30333 port is opened in firewall for incoming connections
 To clone the client code,
 ```shell
 bash clone-noise-handshake.sh
-```
+```p
 
 
 To run the client
 ```shell
-cd $HOME/test-noise-hanshake/noise-peer-handshake/
+cd $HOME/tests-noise-hanshake/noise-peer-handshake/
 cargo run -- HOST_OFSUBSTRATE:PORT
 ```
 

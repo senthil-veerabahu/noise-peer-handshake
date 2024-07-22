@@ -8,7 +8,7 @@ use futures::future::BoxFuture;
 use futures::{FutureExt, StreamExt};
 use quick_protobuf::{BytesReader, MessageRead, MessageWrite, Writer};
 use crate::proto::identity_signature::proto::IdentityAndSignature;
-use tracing::{event, span, Level};
+use tracing::{event, span, Level, Span, trace};
 
 use crate::crypto::{CipherState, public_from_bytes, verify};
 use snow::error::StateProblem;
@@ -115,7 +115,7 @@ fn write_identity<T: Config>(handshake_session: &mut HandshakeSession<T>) -> Box
         handshake_session.write_buffer.increment_index(length);
 
         write_io(handshake_session).await?;
-        event!(Level::INFO, "local identity sent to peer succesfully");
+        event!(Level::INFO, "local identity sent to peer successfully");
         Ok(())
     }.boxed()
 }
@@ -126,6 +126,13 @@ fn write_io<T: Config>(handshake_session: &mut HandshakeSession<T>) -> BoxFuture
         handshake_session.underlying_io.write(handshake_session.write_buffer.buffer.as_slice()).await?;
         handshake_session.underlying_io.flush().await?;
         handshake_session.write_buffer.clear();
+        Ok(())
+    }.boxed()
+}
+
+fn clear_read_buffer<T: Config>(handshake_session: &mut HandshakeSession<T>) -> BoxFuture<Result<(), NoiseError>> {
+    async {
+        handshake_session.read_buffer.clear();
         Ok(())
     }.boxed()
 }
@@ -265,7 +272,7 @@ fn initiator_dh_operation_ee<T: Config>(handshake_session: &mut HandshakeSession
 /// Perform ES(local ephemeral with remote static) DH operation
 fn initiator_dh_operation_es<T: Config>(handshake_session: &mut HandshakeSession<T>,
                                         payload: &[u8]) -> Result<(), NoiseError> {
-    event!(Level::INFO, "performing es dh operation...");
+    event!(Level::INFO, "performing initiator es dh operation...");
     let mut this = handshake_session;
     let mut dh_out = [0u8; MAXDHLEN];
     this.local_ephemeral_key.dh(&this.remote_static_key.unwrap(), &mut dh_out);
@@ -277,11 +284,13 @@ fn initiator_dh_operation_es<T: Config>(handshake_session: &mut HandshakeSession
 
 fn responder_dh_operation_es<T: Config>(handshake_session: &mut HandshakeSession<T>,
                                         payload: &[u8],
-) {
+)-> Result<(), NoiseError>  {
+    event!(Level::INFO, "performing responder es dh operation...");
     let mut this = handshake_session;
     let mut dh_out = [0u8; MAXDHLEN];
     this.local_static_key.dh(&this.remote_ephemeral_key.unwrap(), &mut dh_out);
     this.symmetric_state.mix_key(&dh_out[..this.dh_len()]);
+    Ok(())
 }
 
 /// Perform ES(local static with remote ephemeral) DH operation. This is used for initiator
@@ -300,11 +309,13 @@ fn initiator_dh_operation_se<T: Config>(handshake_session: &mut HandshakeSession
 
 fn responder_dh_operation_se<T: Config>(handshake_session: &mut HandshakeSession<T>,
                                         payload: &[u8],
-) {
+) -> Result<(), NoiseError> {
+    event!(Level::INFO, "performing responder se dh operation...");
     let mut this = handshake_session;
     let mut dh_out = [0u8; MAXDHLEN];
     this.local_ephemeral_key.dh(&this.remote_static_key.unwrap(), &mut dh_out);
     this.symmetric_state.mix_key(&dh_out[..this.dh_len()]);
+    Ok(())
 }
 
 /// writes local ephemeral key into handshake buffer
@@ -335,6 +346,7 @@ fn write_static_key<T: Config>(handshake_session: &mut HandshakeSession<T>,
     let pub_key = handshake_session.local_static_key.pubkey();
     let pub_key: [u8; CIPHERKEYLEN] = pub_key.try_into().unwrap();
     let length = handshake_session.symmetric_state.encrypt_and_mix_hash(&pub_key, handshake_session.write_buffer.get_rest_mut_slice(pub_key.len() + EXTRA_ENCRYPT_SPACE))?;
+    handshake_session.write_buffer.trim_to_length_from_index(length);
     handshake_session.write_buffer.increment_index(length);
     Ok(())
 }
@@ -428,6 +440,35 @@ pub fn get_initiator_xx_pattern<'a, T: Config>() -> NoiseHandshakeType<T> {
     }
 }
 
+/// Gets the XX pattern tokens and associated actions for initiator
+pub fn get_responder_xx_pattern<'a, T: Config>() -> NoiseHandshakeType<T> {
+    NoiseHandshakeType {
+        patterns: vec![
+            NoiseToken::E {
+                action: NoiseTokenAction(Some(read_io), read_ephemeral, Some(clear_read_buffer))
+            },
+            NoiseToken::E {
+                action: NoiseTokenAction(None, write_ephemeral, None)
+            },
+            NoiseToken::EE {
+                action: NoiseTokenAction(None, initiator_dh_operation_ee, None)
+            },
+            NoiseToken::S {
+                action: NoiseTokenAction(None, write_static_key, None)
+            },
+            NoiseToken::ES {
+                action: NoiseTokenAction(None, responder_dh_operation_es, Some(write_identity))
+            },
+            NoiseToken::S {
+                action: NoiseTokenAction(Some(read_io), read_static_key, None)
+            },
+            NoiseToken::SE {
+                action: NoiseTokenAction(None, responder_dh_operation_se, Some(read_identity))
+            },
+        ]
+    }
+}
+
 
 ///Represents data required and data derived during noise handshake 
 pub struct HandshakeSession<T: Config> {
@@ -448,6 +489,7 @@ pub struct HandshakeSession<T: Config> {
     pub write_buffer: NoiseBuffer<u8>,
     pub underlying_io: NoiseStream<T, T::IO, HandshakeMode>,
     symmetric_state: SymmetricState,
+
 }
 
 ///Represents Symmetric data between lcoal and remote. 
@@ -529,11 +571,17 @@ impl SymmetricState {
     pub fn decrypt_and_mix_hash(&mut self, data: &[u8], out: &mut [u8]) -> Result<usize, NoiseError> {
         let hash_len = self.hasher.hash_len();
         let payload_len = if self.has_key {
-            self.intermediate_cipher_state.decrypt_ad(
+            match self.intermediate_cipher_state.decrypt_ad(
                 &self.local_hash[..hash_len],
                 data,
                 out,
-            )?
+            ){
+                Ok(size) => {return Ok(size);}
+                Err(e) => {
+                    trace!("Error occured {}",e);
+                    return Err(e)?;
+                }
+            }
         } else {
             if out.len() < data.len() {
                 return Err(NoiseError::DecryptError);

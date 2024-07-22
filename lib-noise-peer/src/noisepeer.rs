@@ -6,11 +6,12 @@ use std::marker::PhantomData;
 use multistream_select::{dialer_select_proto, Version};
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::TcpStream;
+use tracing::{Instrument, trace_span};
 
 use crate::builder::build_handshake_session;
 use crate::crypto::{AuthenticKeypair, CipherState, X25519Spec};
 use crate::errors::NoiseError;
-use crate::handshake::{get_initiator_xx_pattern, HandshakeSession};
+use crate::handshake::{get_initiator_xx_pattern, get_responder_xx_pattern, HandshakeSession};
 use crate::noiseio::NoiseStream;
 
 pub struct NoisePeer<T:Config> {
@@ -46,9 +47,26 @@ impl <T:Config >NoisePeer<T> {
         dialer_select_proto(io, noise_name, Version::V1).await?;
         Ok(())
     }
-    pub async fn execute_handshake(&mut self) -> Result<(), NoiseError> {
-        self.handshake.execute(get_initiator_xx_pattern()).await?;
+    pub async fn execute_handshake(&mut self,initiator: bool) -> Result<(), NoiseError> {
+
+        let span = if initiator  {
+            trace_span!("initiator::")
+        }else{
+            trace_span!("responder::")
+        };
+
+        let result = async move {
+            if initiator {
+                self.handshake.execute(get_initiator_xx_pattern()).await?;
+            } else {
+                self.handshake.execute(get_responder_xx_pattern()).await?;
+            }
+
+            Ok::<(), NoiseError>(())
+        }.instrument(span).await?;
         Ok(())
+
+
     }
 
     pub fn finish_handshake(mut self) -> Result<AuthenticatedNoisePeer<T>, NoiseError> {
