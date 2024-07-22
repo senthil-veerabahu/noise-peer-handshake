@@ -1,0 +1,6 @@
+[workspace]
+
+members = [
+    "lib-noise-peer",
+    "polkadot-peer"
+]

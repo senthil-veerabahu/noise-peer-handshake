@@ -1,0 +1,11 @@
+syntax = "proto3";
+
+package identity_signature.proto;
+
+// Payloads for Noise handshake messages.
+
+message IdentityAndSignature {
+    bytes identity_key = 1;
+    bytes identity_sig = 2;
+    bytes data         = 3;
+}

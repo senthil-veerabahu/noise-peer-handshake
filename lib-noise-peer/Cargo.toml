@@ -1,0 +1,22 @@
+[package]
+name = "lib-noise-peer"
+version = "0.1.0"
+edition = "2021"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[dependencies]
+async-trait = "0.1.81"
+bytes = "1.6.1"
+futures = "0.3.30"
+libp2p-identity = { version = "0.2.9", features = ["ed25519", "rand"] }
+libp2p-tcp = { version = "0.41.0", features = ["tokio"] }
+multistream-select = "0.13.0"
+pin-project = "1.1.5"
+quick-protobuf = "0.8.1"
+rand = { version = "0.8.5", features = [] }
+snow = { version = "0.9.6", features = ["ring-resolver", "curve25519-dalek", "chacha20poly1305", "default-resolver"] }
+tokio = { version = "1.38.0", features = ["net", "fs", "macros", "rt", "io-util"] }
+tracing = "0.1.40"
+x25519-dalek = "2.0.1"
+zeroize = "1.8.1"
