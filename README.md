@@ -4,6 +4,16 @@
 
 ## Getting started
 
+Clone the repository by running the below command
+
+```text
+cd $HOME
+mkdir -p test-noise-hanshake
+cd test-noise-hanshake
+git clone https://gitlab.com/coderodent/noise-peer-handshake.git
+cd $HOME/test-noise-hanshake/noise-peer-handshake
+```
+
 ### Install Rust
 For building the project requires rust, PROTOC, CLANG, CC. The below command installs all of them. 
 
@@ -53,13 +63,10 @@ To clone the client code,
 bash clone-noise-handshake.sh
 ```
 
-To clone the client code, and cd into cloned folder
-```shell
-bash clone-noise-handshake.sh
-```
 
 To run the client
 ```shell
+cd $HOME/test-noise-hanshake/noise-peer-handshake/
 cargo run -- HOST_OFSUBSTRATE:PORT
 ```
 
