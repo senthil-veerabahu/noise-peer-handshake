@@ -4,90 +4,122 @@
 
 ## Getting started
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+### Install Rust
+For building the project requires rust, PROTOC, CLANG, CC. The below command installs all of them. 
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
-
-## Add your files
-
-- [ ] [Create](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#create-a-file) or [upload](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#upload-a-file) files
-- [ ] [Add files using the command line](https://docs.gitlab.com/ee/gitlab-basics/add-file.html#add-a-file-using-the-command-line) or push an existing Git repository with the following command:
-
-```
-cd existing_repo
-git remote add origin https://gitlab.com/coderodent/noise-peer-handshake.git
-git branch -M main
-git push -uf origin main
+```shell
+bash set-up-rust.sh
 ```
 
-## Integrate with your tools
+If you already have rust installed, you can run the below command to install build essentials
+```shell
+sudo apt-get update
+sudo apt install build-essential
+```
 
-- [ ] [Set up project integrations](https://gitlab.com/coderodent/noise-peer-handshake/-/settings/integrations)
 
-## Collaborate with your team
+If you already have rust installed, you can run the below command to install protobuf compiler
+```shell
+sudo apt-get install protobuf-compiler
+```
 
-- [ ] [Invite team members and collaborators](https://docs.gitlab.com/ee/user/project/members/)
-- [ ] [Create a new merge request](https://docs.gitlab.com/ee/user/project/merge_requests/creating_merge_requests.html)
-- [ ] [Automatically close issues from merge requests](https://docs.gitlab.com/ee/user/project/issues/managing_issues.html#closing-issues-automatically)
-- [ ] [Enable merge request approvals](https://docs.gitlab.com/ee/user/project/merge_requests/approvals/)
-- [ ] [Set auto-merge](https://docs.gitlab.com/ee/user/project/merge_requests/merge_when_pipeline_succeeds.html)
+If you already have rust installed, you can run the below command to install clang
+```shell
+sudo apt install -y clang
+```
+### Run Substrate node
 
-## Test and Deploy
+To clone substrate node template, run the below command
+```shell
+bash clone-substrate-note.sh
+```
 
-Use the built-in continuous integration in GitLab.
+To build substrate node template, run the below command. This command takes about 15 mins to complete
+```shell
+bash build-substrate.sh
+```
 
-- [ ] [Get started with GitLab CI/CD](https://docs.gitlab.com/ee/ci/quick_start/index.html)
-- [ ] [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/ee/user/application_security/sast/)
-- [ ] [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/ee/topics/autodevops/requirements.html)
-- [ ] [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/ee/user/clusters/agent/)
-- [ ] [Set up protected environments](https://docs.gitlab.com/ee/ci/environments/protected_environments.html)
+To run substrate node template, run the below command. 
+```shell
+bash run-substrate.sh
+```
 
-***
+Make sure 30333 port is opened in firewall for incoming connections
 
-# Editing this README
+### Run Client
 
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
+To clone the client code,
+```shell
+bash clone-noise-handshake.sh
+```
 
-## Suggestions for a good README
+To clone the client code, and cd into cloned folder
+```shell
+bash clone-noise-handshake.sh
+```
 
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
+To run the client
+```shell
+cargo run -- HOST_OFSUBSTRATE:PORT
+```
 
-## Name
-Choose a self-explaining name for your project.
+PORT is usually 30333
 
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
+If bothe substrate and client are running on same node
 
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
+```shell
+cargo run -- 127.0.0.1:30333
+```
 
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
+The code will try to send hello message after the handshake is successful. 
+The output of the above command looks like
 
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
+```text
+2024-07-22T10:30:43.564445Z  INFO polkadot_peer: connecting to host  13.233.172.135:30333
+2024-07-22T10:30:43.603490Z DEBUG multistream_select::dialer_select: Dialer: Proposed protocol: /noise    
+2024-07-22T10:30:43.642827Z TRACE multistream_select::protocol: Received message: Header(V1)    
+2024-07-22T10:30:43.642924Z TRACE multistream_select::protocol: Received message: Protocol(Protocol("/noise"))    
+2024-07-22T10:30:43.642963Z DEBUG multistream_select::dialer_select: Dialer: Received confirmation for protocol: /noise    
+2024-07-22T10:30:43.645440Z  INFO lib_noise_peer::handshake: initializing Symmetric state with remote...
+2024-07-22T10:30:43.645505Z  INFO lib_noise_peer::handshake: writing local ephermral key...
+2024-07-22T10:30:43.646292Z DEBUG lib_noise_peer::noiseio: try writing noise frame data length... 
+2024-07-22T10:30:43.646338Z DEBUG lib_noise_peer::noiseio: successfully written noise frame metadata(length 2)
+2024-07-22T10:30:43.646355Z DEBUG lib_noise_peer::noiseio: try writing noiseframe data... 
+2024-07-22T10:30:43.646372Z DEBUG lib_noise_peer::noiseio: succesfully writter noise frame  data of length 32
+2024-07-22T10:30:43.646412Z  INFO lib_noise_peer::noiseio: reading  noise frame  data length...
+2024-07-22T10:30:43.646434Z TRACE lib_noise_peer::noiseio: waiting to read  noise frame data length...
+2024-07-22T10:30:43.764106Z  INFO lib_noise_peer::noiseio: reading  noise frame  data length...
+2024-07-22T10:30:43.764197Z  INFO lib_noise_peer::noiseio: read bytes of length 2
+2024-07-22T10:30:43.764256Z  INFO lib_noise_peer::noiseio: reading  noise frame  data ...
+2024-07-22T10:30:43.764292Z  INFO lib_noise_peer::noiseio: read bytes of length 200
+2024-07-22T10:30:43.764327Z  INFO lib_noise_peer::handshake: reading remote ephemeral key...
+2024-07-22T10:30:43.764377Z  INFO lib_noise_peer::handshake: performing ee dh operation...
+2024-07-22T10:30:43.765369Z  INFO lib_noise_peer::handshake: reading remote static key...
+2024-07-22T10:30:43.765413Z  INFO lib_noise_peer::handshake: performing es dh operation...
+2024-07-22T10:30:43.766137Z  INFO lib_noise_peer::handshake: reading remote identity...
+2024-07-22T10:30:43.766227Z DEBUG lib_noise_peer::handshake: Remote Identity Public key PublicKey { publickey: Ed25519(PublicKey(compressed): 8a9b7dbefcab7bfa79d89ca4a081f0c0c762e5c455e1b9d01e5d28ef6c4) }
+2024-07-22T10:30:43.766259Z  INFO lib_noise_peer::handshake: Verifying remote identity 
+2024-07-22T10:30:43.778069Z  INFO lib_noise_peer::handshake: remote identity verfied succcessfully
+2024-07-22T10:30:43.778087Z  INFO lib_noise_peer::handshake: writing local static key...
+2024-07-22T10:30:43.778117Z  INFO lib_noise_peer::handshake: performing se dh operation...
+2024-07-22T10:30:43.778617Z  INFO lib_noise_peer::handshake: writing local identity
+2024-07-22T10:30:43.778653Z DEBUG lib_noise_peer::noiseio: try writing noise frame data length... 
+2024-07-22T10:30:43.778688Z DEBUG lib_noise_peer::noiseio: successfully written noise frame metadata(length 2)
+2024-07-22T10:30:43.778699Z DEBUG lib_noise_peer::noiseio: try writing noiseframe data... 
+2024-07-22T10:30:43.778712Z DEBUG lib_noise_peer::noiseio: succesfully writter noise frame  data of length 1176
+2024-07-22T10:30:43.778725Z  INFO lib_noise_peer::handshake: local identity sent to peer succesfully
+2024-07-22T10:30:43.778737Z TRACE polkadot_peer: ===============================
+2024-07-22T10:30:43.778746Z TRACE polkadot_peer: Handshake succesfully completed
+2024-07-22T10:30:43.778758Z TRACE polkadot_peer: ===============================
+2024-07-22T10:30:43.778803Z TRACE polkadot_peer: trying to send hello to polkadot peer
+2024-07-22T10:30:43.778820Z DEBUG lib_noise_peer::noiseio: try writing noise frame data length... 
+2024-07-22T10:30:43.779037Z DEBUG lib_noise_peer::noiseio: successfully written noise frame metadata(length 2)
+2024-07-22T10:30:43.779058Z DEBUG lib_noise_peer::noiseio: try writing noiseframe data... 
+2024-07-22T10:30:43.779072Z DEBUG lib_noise_peer::noiseio: succesfully writter noise frame  data of length 21
+2024-07-22T10:30:43.779102Z  INFO lib_noise_peer::noiseio: reading  noise frame  data length...
+2024-07-22T10:30:43.779119Z TRACE lib_noise_peer::noiseio: waiting to read  noise frame data length...
+2024-07-22T10:30:43.896927Z  INFO lib_noise_peer::noiseio: reading  noise frame  data length...
+2024-07-22T10:30:43.897020Z ERROR lib_noise_peer::noiseio: Error while reading noise frame data length Connection reset by peer (os error 54)
 
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
+```
 
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
-
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
-
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
-
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
-
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
-
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
-
-## License
-For open source projects, say how it is licensed.
-
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
