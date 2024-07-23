@@ -1,3 +1,4 @@
+//! Module contains library specific error and error conversions from third party framework error types using From trait
 use std::io::Error;
 use libp2p_identity::{DecodingError, SigningError};
 use multistream_select::NegotiationError;
@@ -33,7 +34,7 @@ impl From<snow::Error> for NoiseError {
 
 
 impl From<snow::error::InitStage> for NoiseError {
-    fn from(value: snow::error::InitStage) -> Self {
+    fn from(#[allow(unused)] value: snow::error::InitStage) -> Self {
         return NoiseError::CryptoInitializationError;
     }
 }

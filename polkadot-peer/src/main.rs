@@ -13,7 +13,7 @@ use tracing_subscriber::{EnvFilter, fmt, prelude::*};
 async fn main() {
     tracing_subscriber::registry()
         .with(fmt::layer())
-        .with(EnvFilter::from_default_env().add_directive(Level::DEBUG.into()))
+        .with(EnvFilter::from_default_env().add_directive(Level::TRACE.into()))
         .init();
 
     let args: Vec<String> = env::args().collect();
@@ -40,11 +40,11 @@ async fn main() {
             let mut authenticated_peer: AuthenticatedNoisePeer<TCPConfig> = noise_peer.try_into()?;
 
             trace!("trying to send hello to polkadot peer");
-            authenticated_peer.noise_stream.write(b"Hello").await?;
-            authenticated_peer.noise_stream.flush().await?;
+            authenticated_peer.write(b"Hello").await?;
+            authenticated_peer.flush().await?;
 
             let mut v = vec![0; 2014];
-            authenticated_peer.noise_stream.read(&mut v).await?;
+            authenticated_peer.read(&mut v).await?;
             println!("{:?}", v);
 
             Ok(())

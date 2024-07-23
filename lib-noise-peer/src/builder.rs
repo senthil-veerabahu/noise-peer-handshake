@@ -2,7 +2,6 @@
 
 use snow::error::InitStage;
 use snow::resolvers::CryptoResolver;
-use snow::types::Dh;
 use zeroize::Zeroize;
 
 use crate::crypto::{CipherState, Resolver, SecretKey};
@@ -31,11 +30,7 @@ pub fn build_handshake_session<'b, C, T, I>(prologue: Vec<u8>, private_key: &'b 
         resolver.resolve_cipher(&noise_params.cipher).ok_or(InitStage::GetCipherImpl)?;
     let hash = resolver.resolve_hash(&noise_params.hash).ok_or(InitStage::GetHashImpl)?;
     let mut s_dh = resolver.resolve_dh(&noise_params.dh).ok_or(InitStage::GetDhImpl)?;
-    let mut e_dh = resolver.resolve_dh(&noise_params.dh).ok_or(InitStage::GetDhImpl)?;
-    let cipher1 =
-        resolver.resolve_cipher(&noise_params.cipher).ok_or(InitStage::GetCipherImpl)?;
-    let cipher2 =
-        resolver.resolve_cipher(&noise_params.cipher).ok_or(InitStage::GetCipherImpl)?;
+    let e_dh = resolver.resolve_dh(&noise_params.dh).ok_or(InitStage::GetDhImpl)?;
     let handshake_cipherstate = CipherState::new(cipher);
     let cipher1 =
         resolver.resolve_cipher(&noise_params.cipher).ok_or(InitStage::GetCipherImpl)?;
@@ -44,7 +39,7 @@ pub fn build_handshake_session<'b, C, T, I>(prologue: Vec<u8>, private_key: &'b 
     let output_cipher_state = (CipherState::new(cipher1), CipherState::new(cipher2));
     let remote_keypair_identity = KeypairIdentity::default();
     (*s_dh).set(private_key.as_ref());
-    let mut hs = HandshakeSession::new(
+    let hs = HandshakeSession::new(
         s_dh,
         initiator,
         prologue,

@@ -13,10 +13,6 @@ use rand::{Rng, SeedableRng};
 use snow::{Error, HandshakeState};
 use crate::errors::NoiseError;
 
-struct DHKeyPair {
-    public_key: [u8; 32],
-    secret_key: [u8; 32],
-}
 
 
 pub struct CipherState {

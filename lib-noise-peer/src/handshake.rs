@@ -5,18 +5,18 @@
 use std::mem;
 use bytes::BytesMut;
 use futures::future::BoxFuture;
-use futures::{FutureExt, StreamExt};
+use futures::{FutureExt};
 use quick_protobuf::{BytesReader, MessageRead, MessageWrite, Writer};
 use crate::proto::identity_signature::proto::IdentityAndSignature;
 use tracing::{event, span, Level, Span, trace};
 
 use crate::crypto::{CipherState, public_from_bytes, verify};
-use snow::error::StateProblem;
 use crate::noiseio::*;
 use snow::types::{Cipher, Dh, Hash, Random};
 use snow::Error;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::TcpStream;
+use crate::buffer::NoiseBuffer;
 use crate::errors::NoiseError::{MissingRemoteEphemeralKey, MissingRemoteStaticKey};
 
 use crate::constants::{CIPHERKEYLEN, TAGLEN, MAXDHLEN, MAXHASHLEN, EXTRA_ENCRYPT_SPACE};
@@ -28,10 +28,10 @@ type LocalHash = [u8; MAXHASHLEN];
 type ChainingKey = [u8; MAXHASHLEN];
 
 ///Represents Token Action. Action is just function that accepts Handshake session.  Most of the handshake token operations are synchronise and does not involve IO
-type Action<T: Config> = fn(&mut HandshakeSession<T>, &[u8]) -> Result<(), NoiseError>;
+type Action<T> = fn(&mut HandshakeSession<T>, &[u8]) -> Result<(), NoiseError>;
 
 ///Represents IO Action required during handshake. This includes reading/writing data to underlying io and the operations are async
-pub type IOAction<T: Config> = fn(&mut HandshakeSession<T>) -> BoxFuture<Result<(), NoiseError>>;
+pub type IOAction<T> = fn(&mut HandshakeSession<T>) -> BoxFuture<Result<(), NoiseError>>;
 
 #[derive(Default, Clone)]
 pub struct KeypairIdentity {
@@ -57,7 +57,7 @@ fn read_identity<T: Config>(handshake_session: &mut HandshakeSession<T>) -> BoxF
     async {
         event!(Level::INFO, "reading remote identity...");
         let mut bytes = BytesMut::new();
-        bytes.resize(handshake_session.read_buffer.buffer.len(), 0);
+        bytes.resize(handshake_session.read_buffer.len(), 0);
         let decrypt_length = handshake_session.symmetric_state.decrypt_and_mix_hash(handshake_session.read_buffer.get_rest_slice(), &mut bytes)?;
         bytes.truncate(decrypt_length);
         let mut reader = BytesReader::from_bytes(&bytes[..]);
@@ -182,89 +182,7 @@ impl<T: Config> NoiseToken<T> {
     }
 }
 
-///Buffer that maintains the current position of the read/write pointer.
-struct NoiseBuffer<T> {
-    buffer: Vec<T>,
-    index: usize,
-}
 
-
-impl<T: Copy + Default> NoiseBuffer<T> {
-    //Empties the buffer and set the index to 0
-    pub fn clear(&mut self) {
-        self.buffer.clear();
-        self.index = 0;
-    }
-
-    //Replaces the buffer with given content and reset the index to 0. This is used during noise read operation from underlying io
-    pub fn replace(&mut self, buffer: Vec<T>) {
-        self.buffer.clear();
-        self.buffer = buffer;
-        self.index = 0;
-    }
-
-    //Initialized buffer
-    pub fn new() -> Self {
-        NoiseBuffer::<T> {
-            buffer: vec![],
-            index: 0,
-        }
-    }
-
-    //Reads the next length bytes from buffer and returns it as slice. Index is moved to the new length position
-    pub fn read_next(&mut self, length: usize) -> &[T] {
-        self.ensure_additional_capacity(length);
-        let result = &self.buffer[self.index..self.index + length];
-        self.index = self.index + length;
-        result
-    }
-
-    //writes `data` into buffer. The method expands the buffer if required and copied `data` into current buffer
-    pub fn write_next(&mut self, data: &[T]) {
-        self.ensure_additional_capacity(data.len());
-        self.buffer[self.index..data.len()].copy_from_slice(data);
-        self.index = self.index + data.len();
-    }
-
-    //ensures additional capacityin the buffer. rust copy_slice operation requires both source and target to be of same length and this method tries to achieve that.
-    fn ensure_additional_capacity(&mut self, additional_capacity: usize) {
-        if (self.buffer.len() < self.index + additional_capacity) {
-            self.buffer.resize(self.index + additional_capacity, T::default());
-        }
-    }
-
-    //Gets the next n data from buffer where n is the length of data requested. This is used during read operation.
-    pub fn get_next_slice(&mut self, length: usize) -> &[T] {
-        self.ensure_additional_capacity(length);
-        &self.buffer[self.index..self.index + length]
-    }
-
-    //Gets rest of the data as immutable slice
-    pub fn get_rest_slice(&mut self) -> &[T] {
-        &self.buffer[self.index..]
-    }
-
-    //Gets rest of the data as mutable slice. It ensure that the slice returned is at least as big as length. This is used during write operation
-    pub fn get_rest_mut_slice(&mut self, length: usize) -> &mut [T] {
-        self.ensure_additional_capacity(length);
-        &mut self.buffer[self.index..]
-    }
-
-    //Trims the buffer to index+length size
-
-    pub fn trim_to_length_from_index(&mut self, length: usize) {
-        self.buffer.truncate(self.index + length);
-    }
-
-    //increments the buffer index to index+length
-    pub fn increment_index(&mut self, length: usize) {
-        self.index = self.index + length;
-    }
-
-    pub fn get_filled_data_as_slice(&self)->&[T]{
-        &self.buffer[..self.index ]
-    }
-}
 
 /// Perform EE(local ephemeral with remote ephemeral) DH operation
 fn initiator_dh_operation_ee<T: Config>(handshake_session: &mut HandshakeSession<T>,
@@ -272,7 +190,7 @@ fn initiator_dh_operation_ee<T: Config>(handshake_session: &mut HandshakeSession
     event!(Level::INFO, "performing ee dh operation...");
     let mut this = handshake_session;
     let mut dh_out = [0u8; MAXDHLEN];
-    this.local_ephemeral_key.dh(&this.remote_ephemeral_key.unwrap(), &mut dh_out);
+    this.local_ephemeral_key.dh(&this.remote_ephemeral_key.unwrap(), &mut dh_out)?;
     this.symmetric_state.mix_key(&dh_out[..this.dh_len()]);
 
     Ok(())
@@ -284,7 +202,7 @@ fn initiator_dh_operation_es<T: Config>(handshake_session: &mut HandshakeSession
     event!(Level::INFO, "performing initiator es dh operation...");
     let mut this = handshake_session;
     let mut dh_out = [0u8; MAXDHLEN];
-    this.local_ephemeral_key.dh(&this.remote_static_key.unwrap(), &mut dh_out);
+    this.local_ephemeral_key.dh(&this.remote_static_key.unwrap(), &mut dh_out)?;
     this.symmetric_state.mix_key(&dh_out[..this.dh_len()]);
     Ok(())
 }
@@ -297,7 +215,7 @@ fn responder_dh_operation_es<T: Config>(handshake_session: &mut HandshakeSession
     event!(Level::INFO, "performing responder es dh operation...");
     let mut this = handshake_session;
     let mut dh_out = [0u8; MAXDHLEN];
-    this.local_static_key.dh(&this.remote_ephemeral_key.unwrap(), &mut dh_out);
+    this.local_static_key.dh(&this.remote_ephemeral_key.unwrap(), &mut dh_out)?;
     this.symmetric_state.mix_key(&dh_out[..this.dh_len()]);
     Ok(())
 }
@@ -305,11 +223,11 @@ fn responder_dh_operation_es<T: Config>(handshake_session: &mut HandshakeSession
 /// Perform ES(local static with remote ephemeral) DH operation. This is used for initiator
 
 fn initiator_dh_operation_se<T: Config>(handshake_session: &mut HandshakeSession<T>,
-                                        payload: &[u8]) -> Result<(), NoiseError> {
+                                        #[allow(unused)] payload: &[u8]) -> Result<(), NoiseError> {
     event!(Level::INFO, "performing se dh operation...");
     let mut this = handshake_session;
     let mut dh_out = [0u8; MAXDHLEN];
-    this.local_static_key.dh(&this.remote_ephemeral_key.unwrap(), &mut dh_out);
+    this.local_static_key.dh(&this.remote_ephemeral_key.unwrap(), &mut dh_out)?;
     this.symmetric_state.mix_key(&dh_out[..this.dh_len()]);
     return Ok(());
 }
@@ -317,7 +235,7 @@ fn initiator_dh_operation_se<T: Config>(handshake_session: &mut HandshakeSession
 /// Perform SE(local ephemeral with remote static) DH operation. This is used for responder
 
 fn responder_dh_operation_se<T: Config>(handshake_session: &mut HandshakeSession<T>,
-                                        payload: &[u8],
+                                        #[allow(unused)] payload: &[u8],
 ) -> Result<(), NoiseError> {
     event!(Level::INFO, "performing responder se dh operation...");
     let mut this = handshake_session;
@@ -355,7 +273,7 @@ fn encrypt_payload_and_mix_hash_initator<T: Config>(handshake_session: &mut Hand
 
 /// writes local static key into handshake buffer
 fn write_static_key<T: Config>(handshake_session: &mut HandshakeSession<T>,
-                               payload: &[u8],
+                               #[allow(unused)] payload: &[u8],
 ) -> Result<(), NoiseError> {
     event!(Level::INFO, "writing local static key...");
     let pub_key = handshake_session.local_static_key.pubkey();
@@ -371,7 +289,7 @@ fn write_static_key<T: Config>(handshake_session: &mut HandshakeSession<T>,
 
 fn read_static_key<T: Config>(
     handshake_session: &mut HandshakeSession<T>,
-    payload: &[u8],
+    #[allow(unused)] payload: &[u8],
 ) -> Result<(), NoiseError> {
     event!(Level::INFO, "reading remote static key...");
     let dh_len = handshake_session.dh_len();
@@ -379,7 +297,7 @@ fn read_static_key<T: Config>(
         let temp = handshake_session.read_buffer.read_next(dh_len + TAGLEN);
         temp
     } else {
-        if handshake_session.read_buffer.buffer.len() < dh_len {
+        if handshake_session.read_buffer.len() < dh_len {
             return Err(NoiseError::InsufficientReadBufferSize);
         }
         let temp = handshake_session.read_buffer.read_next(dh_len);
@@ -526,7 +444,6 @@ struct SymmetricState {
     pub has_key: bool,
     pub intermediate_cipher_state: CipherState,
     pub hasher: Box<dyn Hash>,
-    pub key:Vec<u8>,
 }
 
 impl SymmetricState {
@@ -559,8 +476,6 @@ impl SymmetricState {
         copy_slice(&hkdf_output.0, &mut self.chaining_key);
         self.intermediate_cipher_state
             .set(&hkdf_output.1[..CIPHERKEYLEN], 0);
-        self.key.clear();
-        self.key.extend_from_slice(&hkdf_output.1[..CIPHERKEYLEN]);
         self.has_key = true;
     }
 
@@ -583,7 +498,6 @@ impl SymmetricState {
         let hash_len = self.hasher.hash_len();
         let output_len = if self.has_key {
             trace!("encrypt using hash {:?}", &self.local_hash[..hash_len]);
-            trace!("encrypt using cipher state {:?}", &self.key);
             self.intermediate_cipher_state.encrypt_ad(
                 &self.local_hash[..hash_len],
                 plaintext,
@@ -602,7 +516,6 @@ impl SymmetricState {
         let hash_len = self.hasher.hash_len();
         let payload_len = if self.has_key {
             trace!("decrypt using hash {:?}", &self.local_hash[..hash_len]);
-            trace!("decrypt using cipher state {:?}", &self.key);
             match self.intermediate_cipher_state.decrypt_ad(
                 &self.local_hash[..hash_len],
                 data,
@@ -671,7 +584,6 @@ impl<T: Config> HandshakeSession<T> {
             symmetric_state: SymmetricState {
                 local_hash: [0; MAXHASHLEN],
                 chaining_key: [0; MAXHASHLEN],
-                key:Vec::default(),
                 has_key: false,
                 intermediate_cipher_state: intermediate_cipher_state,
                 hasher,

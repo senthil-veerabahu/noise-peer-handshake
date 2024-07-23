@@ -1,6 +1,5 @@
-#![feature(repr128)]
 
-use std::any::Any;
+
 use std::marker::PhantomData;
 
 use multistream_select::{dialer_select_proto, Version};
@@ -53,7 +52,7 @@ impl<T: Config> NoisePeer<T> {
             trace_span!("responder::")
         };
 
-        let result = async move {
+        async move {
             if initiator {
                 self.handshake.execute(get_initiator_xx_pattern()).await?;
             } else {
@@ -65,7 +64,7 @@ impl<T: Config> NoisePeer<T> {
         Ok(())
     }
 
-    pub fn finish_handshake(mut self) -> Result<AuthenticatedNoisePeer<T>, NoiseError> {
+    pub fn finish_handshake(self) -> Result<AuthenticatedNoisePeer<T>, NoiseError> {
         //let  io = self.handshake.underlying_io;
         let initiator = self.handshake.initiator;
         let mut result = self.handshake.complete_handshake_and_get_keys()?;
@@ -108,24 +107,36 @@ pub trait IORequest {
     async fn flush<'a>(&'a mut self) -> Result<(), NoiseError>;
 }
 
+impl <T:Config> IORequest for AuthenticatedNoisePeer<T>{
+    async fn read<'a>(&'a mut self, bytes: &'a mut Vec<u8>) -> Result<(), NoiseError> {
+        self.noise_stream.read(bytes).await?;
+        Ok(())
+    }
+
+    async fn write<'a>(&'a mut self, bytes: &'a [u8]) -> Result<(), NoiseError> {
+        self.noise_stream.write(bytes).await?;
+        Ok(())
+    }
+
+    async fn flush<'a>(&'a mut self) -> Result<(), NoiseError> {
+        self.noise_stream.flush().await?;
+        Ok(())
+    }
+}
+
+///Represents handshake  mode of noise peer
 pub struct HandshakeMode;
 
+///Represents transport mode mode of noise peer
 pub struct TransportMode {
     pub initiator_cipher_state: CipherState,
     pub responder_cipher_state: CipherState,
     pub initiator: bool,
 }
 
+pub type NoiseInitData<'a, T> = (<T as Config>::IO, libp2p_identity::Keypair, String, bool);
 
-/*impl<T: AsyncRead + AsyncWrite + Unpin + Send> From<T> for NoiseStream<T> {
-    fn from(value: T) -> Self {
-        return NoiseStream(value);
-    }
-}*/
-
-
-pub type NoiseInitData<'a, T: Config> = (T::IO, libp2p_identity::Keypair, String, bool);
-
+/// Converts NoiseInitData into NoisePeer in Handshake mode
 impl<'a, T: Config> TryFrom<NoiseInitData<'a, T>> for NoisePeer<T> {
     type Error = NoiseError;
 

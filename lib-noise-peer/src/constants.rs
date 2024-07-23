@@ -1,5 +1,7 @@
 //! Defines constants used during handshaking
 
+#[allow(unused)]
+
 ///Max DH Key  Length 
 pub const MAXDHLEN: usize = 56;
 
@@ -10,9 +12,6 @@ pub const MAXHASHLEN: usize = 64;
 pub const CIPHERKEYLEN: usize = 32;
 
 pub const TAGLEN: usize = 16;
-
-///Max length of PSK Key(Preshared key). This is not used in XX pattern type
-pub const PSKLEN: usize = 32;
 
 /// Max. size of a noise message.
 const MAX_NOISE_MSG_LEN: usize = 65535;
