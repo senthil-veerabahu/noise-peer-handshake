@@ -13,12 +13,12 @@ use tracing_subscriber::{EnvFilter, fmt, prelude::*};
 async fn main() {
     tracing_subscriber::registry()
         .with(fmt::layer())
-        .with(EnvFilter::from_default_env().add_directive(Level::TRACE.into()))
+        .with(EnvFilter::from_default_env().add_directive(Level::DEBUG.into()))
         .init();
 
     let mut args: Vec<String> = env::args().collect();
     let program_args = &args[1..];
-    
+
     info!("host is {:?}", args);
     if let Some(host) = program_args.first() {
         info!("connecting to host  {}", host);
@@ -30,7 +30,7 @@ async fn main() {
             //let mut stream = TcpStream::connect("127.0.0.1:30333").await?;
             let mut future_io_tcpstream = FutureIOTcpStream(stream);
             NoisePeer::<TCPConfig>::negotiate(&mut future_io_tcpstream).await?;
-            let init_data: lib_noise_peer::noisepeer::NoiseInitData<TCPConfig> = (future_io_tcpstream.0, id_keys, "Noise_XX_25519_ChaChaPoly_SHA256".to_owned());
+            let init_data: lib_noise_peer::noisepeer::NoiseInitData<TCPConfig> = (future_io_tcpstream.0, id_keys, "Noise_XX_25519_ChaChaPoly_SHA256".to_owned(), true);
             let mut noise_peer: NoisePeer<TCPConfig> = init_data.try_into()?;
             noise_peer.execute_handshake(true).await?;
             trace!("===============================");
@@ -38,15 +38,15 @@ async fn main() {
             trace!("===============================");
 
             let mut authenticated_peer: AuthenticatedNoisePeer<TCPConfig> = noise_peer.try_into()?;
-            loop {
-                trace!("trying to send hello to polkadot peer");
-                authenticated_peer.noise_stream.write(b"Hello").await?;
-                authenticated_peer.noise_stream.flush().await?;
 
-                let mut v = vec![0; 2014];
-                authenticated_peer.noise_stream.read(&mut v).await?;
-                println!("{:?}", v);
-            }
+            trace!("trying to send hello to polkadot peer");
+            authenticated_peer.noise_stream.write(b"Hello").await?;
+            authenticated_peer.noise_stream.flush().await?;
+
+            let mut v = vec![0; 2014];
+            authenticated_peer.noise_stream.read(&mut v).await?;
+            println!("{:?}", v);
+
             Ok(())
         }.boxed();
         connection.await.unwrap();

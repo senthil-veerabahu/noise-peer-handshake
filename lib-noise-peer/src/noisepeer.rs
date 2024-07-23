@@ -14,44 +14,42 @@ use crate::errors::NoiseError;
 use crate::handshake::{get_initiator_xx_pattern, get_responder_xx_pattern, HandshakeSession};
 use crate::noiseio::NoiseStream;
 
-pub struct NoisePeer<T:Config> {
+pub struct NoisePeer<T: Config> {
     handshake: HandshakeSession<T>,
 }
 
-impl <T:Config> NoisePeer<T>{
-    fn initialize(){
-        
-    }
+impl<T: Config> NoisePeer<T> {
+    fn initialize() {}
 }
 
-pub trait Config: Send{
+pub trait Config: Send {
     type IO: AsyncRead + AsyncWrite + Send + Sync + Unpin + 'static;
-    
-    type FutureIO: futures::io::AsyncRead + futures::io::AsyncWrite + Send  + Sync + Unpin;
+
+    type FutureIO: futures::io::AsyncRead + futures::io::AsyncWrite + Send + Sync + Unpin;
 }
 
 pub struct TCPConfig;
-impl  Config for TCPConfig{
+
+impl Config for TCPConfig {
     type IO = TcpStream;
     type FutureIO = libp2p_tcp::tokio::TcpStream;
 }
 
-pub struct AuthenticatedNoisePeer<T:Config> {
+pub struct AuthenticatedNoisePeer<T: Config> {
     pub noise_stream: NoiseStream<T, T::IO, TransportMode>,
 }
 
 
-impl <T:Config >NoisePeer<T> {
+impl<T: Config> NoisePeer<T> {
     pub async fn negotiate(io: &mut T::FutureIO) -> Result<(), NoiseError> {
         let noise_name: std::iter::Once<&'static str> = std::iter::once("/noise");
         dialer_select_proto(io, noise_name, Version::V1).await?;
         Ok(())
     }
-    pub async fn execute_handshake(&mut self,initiator: bool) -> Result<(), NoiseError> {
-
-        let span = if initiator  {
+    pub async fn execute_handshake(&mut self, initiator: bool) -> Result<(), NoiseError> {
+        let span = if initiator {
             trace_span!("initiator::")
-        }else{
+        } else {
             trace_span!("responder::")
         };
 
@@ -65,22 +63,22 @@ impl <T:Config >NoisePeer<T> {
             Ok::<(), NoiseError>(())
         }.instrument(span).await?;
         Ok(())
-
-
     }
 
     pub fn finish_handshake(mut self) -> Result<AuthenticatedNoisePeer<T>, NoiseError> {
         //let  io = self.handshake.underlying_io;
+        let initiator = self.handshake.initiator;
         let mut result = self.handshake.complete_handshake_and_get_keys()?;
         let keys = result.0;
         let io = result.1;
-        Ok(AuthenticatedNoisePeer{
-            noise_stream: NoiseStream(io.0, TransportMode{
-            initiator_cipher_state: keys.0,
-            responder_cipher_state: keys.1,
+        Ok(AuthenticatedNoisePeer {
+            noise_stream: NoiseStream(io.0, TransportMode {
+                initiator_cipher_state: keys.0,
+                responder_cipher_state: keys.1,
+                initiator,
             }, PhantomData::<T>)
         })
-        
+
 
         /*let stream1 = NoiseStream(*io, TransportMode {
             responder_cipher_state: keys.1,
@@ -93,7 +91,7 @@ impl <T:Config >NoisePeer<T> {
     }
 }
 
-impl <T:Config> TryInto<AuthenticatedNoisePeer<T>> for NoisePeer<T>{
+impl<T: Config> TryInto<AuthenticatedNoisePeer<T>> for NoisePeer<T> {
     type Error = NoiseError;
 
     fn try_into(self) -> Result<AuthenticatedNoisePeer<T>, Self::Error> {
@@ -101,19 +99,10 @@ impl <T:Config> TryInto<AuthenticatedNoisePeer<T>> for NoisePeer<T>{
     }
 }
 
-pub trait AToAny: 'static {
-    fn as_any(&self) -> &dyn Any;
-}
-
-impl<T: 'static> AToAny for T {
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-}
 
 
-pub trait IORequest{
-    async fn read<'a>(&'a mut self, bytes: &'a mut Vec<u8>) ->  Result<(), NoiseError>;
+pub trait IORequest {
+    async fn read<'a>(&'a mut self, bytes: &'a mut Vec<u8>) -> Result<(), NoiseError>;
     async fn write<'a>(&'a mut self, bytes: &'a [u8]) -> Result<(), NoiseError>;
 
     async fn flush<'a>(&'a mut self) -> Result<(), NoiseError>;
@@ -124,13 +113,8 @@ pub struct HandshakeMode;
 pub struct TransportMode {
     pub initiator_cipher_state: CipherState,
     pub responder_cipher_state: CipherState,
+    pub initiator: bool,
 }
-
-
-
-
-
-
 
 
 /*impl<T: AsyncRead + AsyncWrite + Unpin + Send> From<T> for NoiseStream<T> {
@@ -140,15 +124,15 @@ pub struct TransportMode {
 }*/
 
 
-pub type NoiseInitData<'a, T:Config> = (T::IO, libp2p_identity::Keypair, String);
+pub type NoiseInitData<'a, T: Config> = (T::IO, libp2p_identity::Keypair, String, bool);
 
-impl<'a, T:Config> TryFrom<NoiseInitData<'a, T>> for NoisePeer<T> {
+impl<'a, T: Config> TryFrom<NoiseInitData<'a, T>> for NoisePeer<T> {
     type Error = NoiseError;
 
     fn try_from(value: NoiseInitData<'a, T>) -> Result<Self, Self::Error> {
         let dh_keys = crate::crypto::Keypair::<X25519Spec>::new();
-        let auth_keypair:AuthenticKeypair<X25519Spec> = dh_keys.into_authentic(&value.1).unwrap();
-        let noise_stream =  NoiseStream(value.0, HandshakeMode, PhantomData::<T>);
+        let auth_keypair: AuthenticKeypair<X25519Spec> = dh_keys.into_authentic(&value.1).unwrap();
+        let noise_stream = NoiseStream(value.0, HandshakeMode, PhantomData::<T>);
         //let secret_key  = value.1.keypair.secret().clone();
         //let auth_keypair = value.1;
         let result = build_handshake_session(
@@ -157,6 +141,7 @@ impl<'a, T:Config> TryFrom<NoiseInitData<'a, T>> for NoisePeer<T> {
             auth_keypair.identity.clone(),
             noise_stream,
             value.2,
+            value.3,
         )?;
         Ok(NoisePeer {
             handshake: result,

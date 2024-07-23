@@ -73,10 +73,13 @@ impl<T:Config, I> IORequest for NoiseStream<T, I, TransportMode> where I: AsyncW
         let mut encrypted_data = vec![0; length as usize];
         encrypted_data.resize(length as usize, 0);
         crate::noiseio::NoiseFrameRead(&mut self.0, length as usize, ReadBuf::new(&mut encrypted_data), PhantomData::<T>).await?;
-
         bytes.resize(length as usize, 0);
-        println!("testsetest{:?}", length);
-        let decrypted_data_len = self.1.responder_cipher_state.decrypt(&encrypted_data, &mut bytes[..])?;
+
+        let decrypted_data_len = if self.1.initiator {
+            self.1.responder_cipher_state.decrypt(&encrypted_data, &mut bytes[..])?
+        }else{
+            self.1.initiator_cipher_state.decrypt(&encrypted_data, &mut bytes[..])?
+        };
         bytes.truncate(decrypted_data_len);
         Ok(())
     }
@@ -84,7 +87,11 @@ impl<T:Config, I> IORequest for NoiseStream<T, I, TransportMode> where I: AsyncW
     ///encrypts data and writes into underlying IO 
     async fn write<'a>(&'a mut self, bytes: &'a [u8]) -> Result<(), NoiseError> {
         let mut encrypted_buffer = vec![0; bytes.len() + EXTRA_ENCRYPT_SPACE];
-        let encrypted_data_len = self.1.initiator_cipher_state.encrypt(&bytes, &mut encrypted_buffer[..])?;
+        let encrypted_data_len = if self.1.initiator {
+            self.1.initiator_cipher_state.encrypt(&bytes, &mut encrypted_buffer[..])?
+        }else{
+            self.1.responder_cipher_state.encrypt(&bytes, &mut encrypted_buffer[..])?
+        };
         encrypted_buffer.truncate(encrypted_data_len);
         //let io: &'static T::IO = &mut self.0;
         NoiseLengthWrite(&mut self.0, encrypted_data_len as u16).await?;
@@ -260,20 +267,48 @@ impl<'a, T, I> Future for NoiseFrameRead<'a, T, I> where I: AsyncRead + Unpin {
     }
 }
 
-/*#[tokio::tests]
+#[tokio::test]
 async fn test_noise_frame_reader() {
     use tokio::io::{self, AsyncReadExt};
-    let mut f = File::open("./tests-data/frame.txt").await.unwrap();
-    let mut body_bytes = vec![0; 1000 as usize];
-    NoiseFrameRead(&mut f, 10, ReadBuf::new(&mut body_bytes), PhantomData::<TCPConfig>).await;
-    let mut file_content = vec![];
+    let (mut sender, mut receiver) = tokio::io::duplex(2048);
+    let message = b"hello";
 
-    let mut f = File::open("./tests-data/frame.txt").await.unwrap();
-    f.read_to_end(&mut file_content).await;
-    file_content.truncate(1000);
-    assert_eq!(body_bytes, file_content);
+    sender.write(&u16::to_be_bytes(message.len() as u16)).await;
+    sender.write(message).await;
+    sender.flush().await;
+    let mut length_bytes = vec![0 as u8; 2 as usize];
+    let mut body_bytes = vec![0 as u8; message.len()];
+    NoiseLengthRead(&mut receiver, ReadBuf::new(&mut length_bytes), PhantomData::<TCPConfig>).await;
+    assert_eq!(message.len() as u16, u16::from_be_bytes(length_bytes.try_into().unwrap()));
+    NoiseFrameRead(&mut receiver,message.len(), ReadBuf::new(&mut body_bytes), PhantomData::<TCPConfig>).await;
+    body_bytes.truncate(body_bytes.len());
+    assert_eq!(String::from_utf8(message.to_vec()), String::from_utf8(body_bytes));
+
 }
-*/
+
+#[tokio::test]
+async fn test_noise_frame_writer() {
+    use tokio::io::{self, AsyncReadExt};
+    let (mut sender, mut receiver) = tokio::io::duplex(2048);
+    let message = b"hello";
+
+
+    let mut length_bytes = vec![0 as u8; 2 as usize];
+    let mut body_bytes = vec![0 as u8; message.len()];
+    NoiseLengthWrite(&mut sender, message.len() as u16).await;
+    NoiseFrameWrite(&mut sender, message).await;
+
+    receiver.read(& mut length_bytes[..]).await;
+    receiver.read(& mut body_bytes[..]).await;
+
+    assert_eq!(message.len() as u16, u16::from_be_bytes(length_bytes.try_into().unwrap()));
+    assert_eq!(String::from_utf8(message.to_vec()), String::from_utf8(body_bytes));
+    /*NoiseFrameRead(&mut receiver,message.len(), ReadBuf::new(&mut body_bytes), PhantomData::<TCPConfig>).await;
+    body_bytes.truncate(body_bytes.len());
+    assert_eq!(String::from_utf8(message.to_vec()), String::from_utf8(body_bytes));*/
+
+}
+
 /*#[tokio::tests]
 async fn test_noise_frame_length_reader() {
     let mut f = File::open("./tests-data/length.txt").await.unwrap();

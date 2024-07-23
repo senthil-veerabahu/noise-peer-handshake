@@ -20,6 +20,7 @@ pub fn build_handshake_session<'b, C, T, I>(prologue: Vec<u8>, private_key: &'b 
                                             local_keypair_identity: KeypairIdentity,
                                             io: NoiseStream<T, I, HandshakeMode>,
                                             protocol_name: String,
+                                            initiator:bool,
 ) -> Result<HandshakeSession<T>, NoiseError>
     where C: Zeroize + AsRef<[u8]>, T: Config<IO=I>
 {
@@ -45,7 +46,7 @@ pub fn build_handshake_session<'b, C, T, I>(prologue: Vec<u8>, private_key: &'b 
     (*s_dh).set(private_key.as_ref());
     let mut hs = HandshakeSession::new(
         s_dh,
-        true,
+        initiator,
         prologue,
         protocol_name.to_owned(),
         hash,

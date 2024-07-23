@@ -46,6 +46,7 @@ fn read_io<T: Config>(handshake_session: &mut HandshakeSession<T>) -> BoxFuture<
     async {
         let mut buffer = Vec::<u8>::new();
         handshake_session.underlying_io.read(&mut buffer).await?;
+        //trace!("read to io {:?}", buffer);
         handshake_session.read_buffer.replace(buffer);
         Ok(())
     }.boxed()
@@ -115,6 +116,7 @@ fn write_identity<T: Config>(handshake_session: &mut HandshakeSession<T>) -> Box
         handshake_session.write_buffer.increment_index(length);
 
         write_io(handshake_session).await?;
+
         event!(Level::INFO, "local identity sent to peer successfully");
         Ok(())
     }.boxed()
@@ -123,7 +125,10 @@ fn write_identity<T: Config>(handshake_session: &mut HandshakeSession<T>) -> Box
 ///Writes local identity data(pubkey and signature) into write buffer and flushes it into underlying IO
 fn write_io<T: Config>(handshake_session: &mut HandshakeSession<T>) -> BoxFuture<Result<(), NoiseError>> {
     async {
-        handshake_session.underlying_io.write(handshake_session.write_buffer.buffer.as_slice()).await?;
+
+        trace!("writing to io data of length {}", handshake_session.write_buffer.get_filled_data_as_slice().len());
+        trace!("write to io {:?}", handshake_session.write_buffer.get_filled_data_as_slice());
+        handshake_session.underlying_io.write(handshake_session.write_buffer.get_filled_data_as_slice()).await?;
         handshake_session.underlying_io.flush().await?;
         handshake_session.write_buffer.clear();
         Ok(())
@@ -255,6 +260,10 @@ impl<T: Copy + Default> NoiseBuffer<T> {
     pub fn increment_index(&mut self, length: usize) {
         self.index = self.index + length;
     }
+
+    pub fn get_filled_data_as_slice(&self)->&[T]{
+        &self.buffer[..self.index ]
+    }
 }
 
 /// Perform EE(local ephemeral with remote ephemeral) DH operation
@@ -331,9 +340,15 @@ fn write_ephemeral<T: Config>(
     let pubkey = handshake_session.local_ephemeral_key.pubkey();
     handshake_session.write_buffer.write_next(&pubkey);
     handshake_session.symmetric_state.mix_hash(&pubkey);
-    let length = handshake_session.symmetric_state.encrypt_and_mix_hash(payload, handshake_session.write_buffer.get_rest_mut_slice(payload.len() + EXTRA_ENCRYPT_SPACE))?;
-    handshake_session.write_buffer.trim_to_length_from_index(length);
+    encrypt_payload_and_mix_hash_initator(handshake_session, payload)?;
+    Ok(())
+}
 
+fn encrypt_payload_and_mix_hash_initator<T: Config>(handshake_session: &mut HandshakeSession<T>, payload: &[u8]) -> Result<(), NoiseError> {
+    if (handshake_session.initiator) {
+        let length = handshake_session.symmetric_state.encrypt_and_mix_hash(payload, handshake_session.write_buffer.get_rest_mut_slice(payload.len() + EXTRA_ENCRYPT_SPACE))?;
+        handshake_session.write_buffer.trim_to_length_from_index(length);
+    }
     Ok(())
 }
 
@@ -345,7 +360,8 @@ fn write_static_key<T: Config>(handshake_session: &mut HandshakeSession<T>,
     event!(Level::INFO, "writing local static key...");
     let pub_key = handshake_session.local_static_key.pubkey();
     let pub_key: [u8; CIPHERKEYLEN] = pub_key.try_into().unwrap();
-    let length = handshake_session.symmetric_state.encrypt_and_mix_hash(&pub_key, handshake_session.write_buffer.get_rest_mut_slice(pub_key.len() + EXTRA_ENCRYPT_SPACE))?;
+    let write_bytes = handshake_session.write_buffer.get_rest_mut_slice(pub_key.len() + EXTRA_ENCRYPT_SPACE);
+    let length = handshake_session.symmetric_state.encrypt_and_mix_hash(&pub_key, write_bytes)?;
     handshake_session.write_buffer.trim_to_length_from_index(length);
     handshake_session.write_buffer.increment_index(length);
     Ok(())
@@ -397,6 +413,15 @@ pub fn read_ephemeral<T: Config>(handshake_session: &mut HandshakeSession<T>, pa
         handshake_session.symmetric_state.mix_hash(&handshake_session.remote_ephemeral_key.unwrap()[..ephimeral_key_len]);
     } else {
         return Err(NoiseError::MissingRemoteEphemeralKey);
+    }
+    decrypt_payload_and_mix_hash_for_responder(handshake_session, payload)?;
+    Ok(())
+}
+
+fn decrypt_payload_and_mix_hash_for_responder<T: Config>(handshake_session: &mut HandshakeSession<T>, payload: &[u8]) -> Result<(), NoiseError> {
+    if (!handshake_session.initiator) {
+        let length = handshake_session.symmetric_state.decrypt_and_mix_hash(payload, handshake_session.write_buffer.get_rest_mut_slice(payload.len()))?;
+        handshake_session.write_buffer.trim_to_length_from_index(length);
     }
     Ok(())
 }
@@ -501,6 +526,7 @@ struct SymmetricState {
     pub has_key: bool,
     pub intermediate_cipher_state: CipherState,
     pub hasher: Box<dyn Hash>,
+    pub key:Vec<u8>,
 }
 
 impl SymmetricState {
@@ -533,6 +559,8 @@ impl SymmetricState {
         copy_slice(&hkdf_output.0, &mut self.chaining_key);
         self.intermediate_cipher_state
             .set(&hkdf_output.1[..CIPHERKEYLEN], 0);
+        self.key.clear();
+        self.key.extend_from_slice(&hkdf_output.1[..CIPHERKEYLEN]);
         self.has_key = true;
     }
 
@@ -554,6 +582,8 @@ impl SymmetricState {
     ) -> Result<usize, Error> {
         let hash_len = self.hasher.hash_len();
         let output_len = if self.has_key {
+            trace!("encrypt using hash {:?}", &self.local_hash[..hash_len]);
+            trace!("encrypt using cipher state {:?}", &self.key);
             self.intermediate_cipher_state.encrypt_ad(
                 &self.local_hash[..hash_len],
                 plaintext,
@@ -571,12 +601,14 @@ impl SymmetricState {
     pub fn decrypt_and_mix_hash(&mut self, data: &[u8], out: &mut [u8]) -> Result<usize, NoiseError> {
         let hash_len = self.hasher.hash_len();
         let payload_len = if self.has_key {
+            trace!("decrypt using hash {:?}", &self.local_hash[..hash_len]);
+            trace!("decrypt using cipher state {:?}", &self.key);
             match self.intermediate_cipher_state.decrypt_ad(
                 &self.local_hash[..hash_len],
                 data,
                 out,
             ){
-                Ok(size) => {return Ok(size);}
+                Ok(size) => {size}
                 Err(e) => {
                     trace!("Error occured {}",e);
                     return Err(e)?;
@@ -639,6 +671,7 @@ impl<T: Config> HandshakeSession<T> {
             symmetric_state: SymmetricState {
                 local_hash: [0; MAXHASHLEN],
                 chaining_key: [0; MAXHASHLEN],
+                key:Vec::default(),
                 has_key: false,
                 intermediate_cipher_state: intermediate_cipher_state,
                 hasher,
