@@ -135,26 +135,25 @@ impl<'a, I> Future for NoiseFrameWrite<'a, I> where I: AsyncWrite + Unpin {
 
 
         let result = (async_writer).poll_write(cx, this.1);
-        loop {
-            match result {
-                Poll::Ready(Ok(written_size)) => {
-                    tracing::debug!("succesfully writter noise frame  data of length {}", written_size);
-                    if (written_size == this.1.len()) {
-                        return Poll::Ready(Ok(()));
-                    } else {
-                        //cx.waker().wake_by_ref();
-                        return Poll::Pending;
-                    }
-                }
-                Poll::Ready(Err(e)) => {
-                    tracing::error!("Error while noise frame writing data {}",e );
-                    return Poll::Ready(Err(e));
-                }
-                Poll::Pending => {
-                    tracing::trace!("waiting to read length bytes...");
+
+        match result {
+            Poll::Ready(Ok(written_size)) => {
+                tracing::debug!("succesfully writter noise frame  data of length {}", written_size);
+                if (written_size == this.1.len()) {
+                    return Poll::Ready(Ok(()));
+                } else {
                     //cx.waker().wake_by_ref();
                     return Poll::Pending;
                 }
+            }
+            Poll::Ready(Err(e)) => {
+                tracing::error!("Error while noise frame writing data {}",e );
+                return Poll::Ready(Err(e));
+            }
+            Poll::Pending => {
+                tracing::trace!("waiting to read length bytes...");
+                //cx.waker().wake_by_ref();
+                return Poll::Pending;
             }
         }
     }
@@ -170,27 +169,26 @@ impl<'a, I> Future for NoiseLengthWrite<'a, I> where I: AsyncWrite + Unpin {
         let async_writer = this.0;
         let length_bytes = (*this.1).to_be_bytes();
         let result = (async_writer).poll_write(cx, &length_bytes);
-        loop {
-            match result {
-                Poll::Ready(Ok(written_size)) => {
-                    tracing::debug!("successfully written noise frame metadata(length {})", written_size);
 
-                    if (written_size >= length_bytes.len()) {
-                        return Poll::Ready(Ok(()));
-                    } else {
-                        cx.waker().wake_by_ref();
-                        return Poll::Pending;
-                    }
-                }
-                Poll::Ready(Err(e)) => {
-                    tracing::error!("Error while writing noise frame metadata data {}",e );
+        match result {
+            Poll::Ready(Ok(written_size)) => {
+                tracing::debug!("successfully written noise frame metadata(length {})", written_size);
 
-                    return Poll::Ready(Err(e));
-                }
-                Poll::Pending => {
-                    tracing::trace!("waiting to write length bytes...");
+                if (written_size >= length_bytes.len()) {
+                    return Poll::Ready(Ok(()));
+                } else {
+                    cx.waker().wake_by_ref();
                     return Poll::Pending;
                 }
+            }
+            Poll::Ready(Err(e)) => {
+                tracing::error!("Error while writing noise frame metadata data {}",e );
+
+                return Poll::Ready(Err(e));
+            }
+            Poll::Pending => {
+                tracing::trace!("waiting to write length bytes...");
+                return Poll::Pending;
             }
         }
     }
@@ -208,26 +206,25 @@ impl<'a, T, I> Future for NoiseLengthRead<'a, T, I> where I: AsyncRead + Unpin {
         let read_buf = this.1;
         let result = (this).0.poll_read(cx, read_buf);
 
-        loop {
-            match result {
-                Poll::Ready(Ok(_)) => {
-                    tracing::info!("read bytes of length {}", read_buf.filled().len());
-                    if (read_buf.remaining() > 0) {
-                        //cx.waker().wake_by_ref();
-                        return Poll::Pending;
-                    } else {
-                        //read_buf.truncate(length);
-                        return Poll::Ready(Ok(()));
-                    }
-                }
-                Poll::Ready(Err(e)) => {
-                    tracing::error!("Error while reading noise frame data length {}",e );
-                    return Poll::Ready(Err(e));
-                }
-                Poll::Pending => {
-                    tracing::trace!("waiting to read  noise frame data length...");
+
+        match result {
+            Poll::Ready(Ok(_)) => {
+                tracing::info!("read bytes of length {}", read_buf.filled().len());
+                if (read_buf.remaining() > 0) {
+                    //cx.waker().wake_by_ref();
                     return Poll::Pending;
+                } else {
+                    //read_buf.truncate(length);
+                    return Poll::Ready(Ok(()));
                 }
+            }
+            Poll::Ready(Err(e)) => {
+                tracing::error!("Error while reading noise frame data length {}",e );
+                return Poll::Ready(Err(e));
+            }
+            Poll::Pending => {
+                tracing::trace!("waiting to read  noise frame data length...");
+                return Poll::Pending;
             }
         }
     }
@@ -244,27 +241,26 @@ impl<'a, T, I> Future for NoiseFrameRead<'a, T, I> where I: AsyncRead + Unpin {
         let this = self.project();
         let read_buf = this.2;
         let result = this.0.poll_read(cx, read_buf);
-        loop {
-            match result {
-                Poll::Ready(Ok(read_bytes)) => {
-                    tracing::info!("read bytes of length {}", read_buf.filled().len());
-                    if (read_buf.remaining() > 0) {
-                        //cx.waker().wake_by_ref();
-                        return Poll::Pending;
-                    } else {
-                        //read_buf.truncate(length);
-                        return Poll::Ready(Ok(()));
-                    }
-                }
-                Poll::Ready(Err(e)) => {
-                    tracing::error!("Error while reading noise frame data  {}",e );
 
-                    return Poll::Ready(Err(e));
-                }
-                Poll::Pending => {
-                    tracing::trace!("waiting to read  noise frame data ...");
+        match result {
+            Poll::Ready(Ok(read_bytes)) => {
+                tracing::info!("read bytes of length {}", read_buf.filled().len());
+                if (read_buf.remaining() > 0) {
+                    //cx.waker().wake_by_ref();
                     return Poll::Pending;
+                } else {
+                    //read_buf.truncate(length);
+                    return Poll::Ready(Ok(()));
                 }
+            }
+            Poll::Ready(Err(e)) => {
+                tracing::error!("Error while reading noise frame data  {}",e );
+
+                return Poll::Ready(Err(e));
+            }
+            Poll::Pending => {
+                tracing::trace!("waiting to read  noise frame data ...");
+                return Poll::Pending;
             }
         }
     }
@@ -289,17 +285,16 @@ async fn test_noise_frame_reader() {
     sender.write(message).await;
     sender.flush().await;
     let mut length_bytes = vec![0 as u8; 2 as usize];
-    let mut body_bytes = vec![0 as u8; message.len() ];
+    let mut body_bytes = vec![0 as u8; message.len()];
     NoiseLengthRead(&mut receiver, ReadBuf::new(&mut length_bytes), PhantomData::<TCPConfig>).await;
     assert_eq!(message.len() as u16, u16::from_be_bytes(length_bytes.try_into().unwrap()));
-    NoiseFrameRead(&mut receiver, message.len() , ReadBuf::new(&mut body_bytes), PhantomData::<TCPConfig>).await;
+    NoiseFrameRead(&mut receiver, message.len(), ReadBuf::new(&mut body_bytes), PhantomData::<TCPConfig>).await;
     body_bytes.truncate(body_bytes.len());
     assert_eq!(String::from_utf8(message.to_vec()), String::from_utf8(body_bytes));
 }
 
 #[tokio::test]
 async fn test_noise_frame_reader_delayed_data_arrival_test() {
-
     use tokio::io::{self, AsyncReadExt};
     let (mut sender, mut receiver) = tokio::io::duplex(2048);
 
@@ -318,12 +313,12 @@ async fn test_noise_frame_reader_delayed_data_arrival_test() {
 
 
     //Send more data after 2 seconds
-    let f = tokio::spawn(async move{
+    let f = tokio::spawn(async move {
         sleep(tokio::time::Duration::from_millis(2000)).await;
         sender.write(b"world").await;
     });
     let expected_data = b"helloworld";
-    let frame_read = NoiseFrameRead(&mut receiver, message.len() , ReadBuf::new(&mut body_bytes), PhantomData::<TCPConfig>);
+    let frame_read = NoiseFrameRead(&mut receiver, message.len(), ReadBuf::new(&mut body_bytes), PhantomData::<TCPConfig>);
 
     //wait for data to arrive using join
     tokio::join!(f,frame_read );
