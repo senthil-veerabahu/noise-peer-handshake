@@ -5,7 +5,7 @@ use tokio::net::TcpStream;
 use lib_noise_peer::errors::NoiseError;
 use lib_noise_peer::noisepeer::{AuthenticatedNoisePeer, IORequest, NoisePeer, TCPConfig};
 use libp2p_tcp::tokio::TcpStream as FutureIOTcpStream;
-use tracing::{error, info, Level, trace, warn};
+use tracing::{debug, error, info, Level, trace, warn};
 
 use tracing_subscriber::{EnvFilter, fmt, prelude::*};
 
@@ -33,9 +33,9 @@ async fn main() {
             let init_data: lib_noise_peer::noisepeer::NoiseInitData<TCPConfig> = (future_io_tcpstream.0, id_keys, "Noise_XX_25519_ChaChaPoly_SHA256".to_owned(), true);
             let mut noise_peer: NoisePeer<TCPConfig> = init_data.try_into()?;
             noise_peer.execute_handshake(true).await?;
-            trace!("===============================");
-            trace!("Handshake succesfully completed");
-            trace!("===============================");
+            debug!("===============================");
+            debug!("Handshake succesfully completed");
+            debug!("===============================");
 
             let mut authenticated_peer: AuthenticatedNoisePeer<TCPConfig> = noise_peer.try_into()?;
 

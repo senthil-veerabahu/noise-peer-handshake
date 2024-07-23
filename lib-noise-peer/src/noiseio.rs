@@ -28,11 +28,11 @@ trait NoiseAsyncReader<T: AsyncRead> {
 // /NoiseStream encapsulates the underlying IO stream for async read/write operation
 /// T is the Config object used. I is the underlying IO type and S is the Noise Stream Mode(It can be either Handshake mode or Transport mode
 #[pin_project]
-pub struct NoiseStream<T:Config, I, S>(#[pin]pub I, pub S, pub PhantomData<T>);
+pub struct NoiseStream<T: Config, I, S>(#[pin]pub I, pub S, pub PhantomData<T>);
 
 
 /// Implements IORequest for noise stream for Handshake mode.
-impl<T:Config, I> IORequest for NoiseStream<T, I, HandshakeMode> where I: AsyncRead + AsyncWrite + Unpin {
+impl<T: Config, I> IORequest for NoiseStream<T, I, HandshakeMode> where I: AsyncRead + AsyncWrite + Unpin {
     /// Reads data from IO into `bytes`
     async fn read<'a>(&'a mut self, bytes: &'a mut Vec<u8>) -> Result<(), NoiseError> {
         let mut length_bytes = vec![0; 2 as usize];
@@ -62,7 +62,7 @@ impl<T:Config, I> IORequest for NoiseStream<T, I, HandshakeMode> where I: AsyncR
 }
 
 /// Implements IORequest for noise stream for transport  mode. In transport mode, the data needs to encrypted and decrypted while sending and receiving on the wire
-impl<T:Config, I> IORequest for NoiseStream<T, I, TransportMode> where I: AsyncWrite + Unpin + AsyncRead {
+impl<T: Config, I> IORequest for NoiseStream<T, I, TransportMode> where I: AsyncWrite + Unpin + AsyncRead {
     ///Reads underlying IO data and decrypts it into `bytes` 
     async fn read<'a>(&'a mut self, bytes: &'a mut Vec<u8>) -> Result<(), NoiseError> {
         let mut length_bytes = vec![0; 2 as usize];
@@ -77,7 +77,7 @@ impl<T:Config, I> IORequest for NoiseStream<T, I, TransportMode> where I: AsyncW
 
         let decrypted_data_len = if self.1.initiator {
             self.1.responder_cipher_state.decrypt(&encrypted_data, &mut bytes[..])?
-        }else{
+        } else {
             self.1.initiator_cipher_state.decrypt(&encrypted_data, &mut bytes[..])?
         };
         bytes.truncate(decrypted_data_len);
@@ -89,7 +89,7 @@ impl<T:Config, I> IORequest for NoiseStream<T, I, TransportMode> where I: AsyncW
         let mut encrypted_buffer = vec![0; bytes.len() + EXTRA_ENCRYPT_SPACE];
         let encrypted_data_len = if self.1.initiator {
             self.1.initiator_cipher_state.encrypt(&bytes, &mut encrypted_buffer[..])?
-        }else{
+        } else {
             self.1.responder_cipher_state.encrypt(&bytes, &mut encrypted_buffer[..])?
         };
         encrypted_buffer.truncate(encrypted_data_len);
@@ -109,16 +109,16 @@ impl<T:Config, I> IORequest for NoiseStream<T, I, TransportMode> where I: AsyncW
 
 ///struct to represent reading of length of data from io(i.e first two bytes of noise data)
 #[pin_project]
-struct NoiseLengthRead<'a, T, I>(#[pin]&'a mut I, ReadBuf<'a>, PhantomData<T>) ;
+struct NoiseLengthRead<'a, T, I>(#[pin]&'a mut I, ReadBuf<'a>, PhantomData<T>);
 
 ///struct to represent reading of frame data from io
 #[pin_project]
-struct NoiseFrameRead<'a, T, I>(#[pin]&'a mut I, usize, ReadBuf<'a>, PhantomData<T>) ;
+struct NoiseFrameRead<'a, T, I>(#[pin]&'a mut I, usize, ReadBuf<'a>, PhantomData<T>);
 
 
 ///struct to represent writing of frame data into io
 #[pin_project]
-struct NoiseFrameWrite<'a, I>(#[pin] &'a mut I, &'a [u8]) ;
+struct NoiseFrameWrite<'a, I>(#[pin] &'a mut I, &'a [u8]);
 
 ///struct to represent writing of frame length data into io(i.e first two bytes of noise data)
 #[pin_project]
@@ -126,7 +126,7 @@ struct NoiseLengthWrite<'a, I>(#[pin]  &'a mut I, u16) /*where T: Config<IO=I>*/
 
 
 ///Implements future for NoiseFrameWrite
-impl<'a, I> Future for NoiseFrameWrite<'a,I> where I: AsyncWrite + Unpin {
+impl<'a, I> Future for NoiseFrameWrite<'a, I> where I: AsyncWrite + Unpin {
     type Output = Result<(), Error>;
 
 
@@ -163,7 +163,7 @@ impl<'a, I> Future for NoiseFrameWrite<'a,I> where I: AsyncWrite + Unpin {
 
 
 ///Implements future for NoiseLengthWrite
-impl<'a,  I> Future for NoiseLengthWrite<'a, I> where I: AsyncWrite + Unpin {
+impl<'a, I> Future for NoiseLengthWrite<'a, I> where I: AsyncWrite + Unpin {
     type Output = Result<(), Error>;
     fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
         tracing::debug!("try writing noise frame data length... ");
@@ -280,10 +280,9 @@ async fn test_noise_frame_reader() {
     let mut body_bytes = vec![0 as u8; message.len()];
     NoiseLengthRead(&mut receiver, ReadBuf::new(&mut length_bytes), PhantomData::<TCPConfig>).await;
     assert_eq!(message.len() as u16, u16::from_be_bytes(length_bytes.try_into().unwrap()));
-    NoiseFrameRead(&mut receiver,message.len(), ReadBuf::new(&mut body_bytes), PhantomData::<TCPConfig>).await;
+    NoiseFrameRead(&mut receiver, message.len(), ReadBuf::new(&mut body_bytes), PhantomData::<TCPConfig>).await;
     body_bytes.truncate(body_bytes.len());
     assert_eq!(String::from_utf8(message.to_vec()), String::from_utf8(body_bytes));
-
 }
 
 #[tokio::test]
@@ -298,47 +297,10 @@ async fn test_noise_frame_writer() {
     NoiseLengthWrite(&mut sender, message.len() as u16).await;
     NoiseFrameWrite(&mut sender, message).await;
 
-    receiver.read(& mut length_bytes[..]).await;
-    receiver.read(& mut body_bytes[..]).await;
+    receiver.read(&mut length_bytes[..]).await;
+    receiver.read(&mut body_bytes[..]).await;
 
     assert_eq!(message.len() as u16, u16::from_be_bytes(length_bytes.try_into().unwrap()));
     assert_eq!(String::from_utf8(message.to_vec()), String::from_utf8(body_bytes));
-    /*NoiseFrameRead(&mut receiver,message.len(), ReadBuf::new(&mut body_bytes), PhantomData::<TCPConfig>).await;
-    body_bytes.truncate(body_bytes.len());
-    assert_eq!(String::from_utf8(message.to_vec()), String::from_utf8(body_bytes));*/
-
 }
-
-/*#[tokio::tests]
-async fn test_noise_frame_length_reader() {
-    let mut f = File::open("./tests-data/length.txt").await.unwrap();
-    let mut body_bytes = vec![0; 2 as usize];
-    NoiseLengthRead(&mut f, ReadBuf::new(&mut body_bytes)).await;
-    let mut body_bytes = vec![0 as u8; 0];
-    let mut f = File::open("./tests-data/length.txt").await.unwrap();
-    f.read_to_end(&mut body_bytes).await;
-    body_bytes.truncate(2);
-    let length = String::from_utf8(body_bytes).unwrap().parse::<u16>().unwrap();
-    let r = u16::to_be_bytes(10);
-    assert_eq!(u16::to_be_bytes(length), r);
-}*/
-
-/*#[tokio::tests]
-async fn test_noise_frame_length_write() {
-    let mut f = File::create("./tests-data/length_write.txt").await.unwrap();
-    let mut write = NoiseLengthWrite(&mut f, 10);
-    (&mut write).await;
-    &mut write.flush().await;
-    f.flush().await;
-    drop(f);
-
-
-    //f.flush().await;
-    let mut f = File::open("./tests-data/length_write.txt").await.unwrap();
-    let mut length_bytes = vec![0; 0];
-    f.read_to_end(&mut length_bytes).await;
-    //let length = String::from_utf8(length_bytes).unwrap().parse::<u16>().unwrap();
-
-    assert_eq!(u16::from_be_bytes(length_bytes.try_into().unwrap()), 10);
-}*/
 
