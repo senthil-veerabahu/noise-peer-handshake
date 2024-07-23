@@ -31,7 +31,7 @@ pub struct NoiseStream<T: Config, I, S>(#[pin]pub I, pub S, pub PhantomData<T>);
 /// Implements IORequest for noise stream for Handshake mode.
 impl<T: Config, I> IORequest for NoiseStream<T, I, HandshakeMode> where I: AsyncRead + AsyncWrite + Unpin {
     /// Reads data from IO into `bytes`
-    async fn read<'a>(&'a mut self, bytes: &'a mut Vec<u8>) -> Result<(), NoiseError> {
+    async fn read(& mut self, bytes: & mut Vec<u8>) -> Result<(), NoiseError> {
         let mut length_bytes = vec![0; 2 as usize];
         let read_buf = ReadBuf::new(&mut length_bytes);
         NoiseLengthRead(&mut self.0, read_buf, PhantomData::<T>).await?;
@@ -43,7 +43,7 @@ impl<T: Config, I> IORequest for NoiseStream<T, I, HandshakeMode> where I: Async
     }
 
     /// Writes data `bytes` into IO into 
-    async fn write<'a>(&'a mut self, bytes: &'a [u8]) -> Result<(), NoiseError> {
+    async fn write(& mut self, bytes: & [u8]) -> Result<(), NoiseError> {
         let x = &mut self.0;
         NoiseLengthWrite(x, bytes.len() as u16).await?;
         //x.flush().await?;
@@ -52,7 +52,7 @@ impl<T: Config, I> IORequest for NoiseStream<T, I, HandshakeMode> where I: Async
     }
 
     /// flushes IO Stream
-    async fn flush<'a>(&'a mut self) -> Result<(), NoiseError> {
+    async fn flush(& mut self) -> Result<(), NoiseError> {
         self.0.flush().await?;
         Ok(())
     }
@@ -61,7 +61,7 @@ impl<T: Config, I> IORequest for NoiseStream<T, I, HandshakeMode> where I: Async
 /// Implements IORequest for noise stream for transport  mode. In transport mode, the data needs to encrypted and decrypted while sending and receiving on the wire
 impl<T: Config, I> IORequest for NoiseStream<T, I, TransportMode> where I: AsyncWrite + Unpin + AsyncRead {
     ///Reads underlying IO data and decrypts it into `bytes` 
-    async fn read<'a>(&'a mut self, bytes: &'a mut Vec<u8>) -> Result<(), NoiseError> {
+    async fn read(& mut self, bytes: & mut Vec<u8>) -> Result<(), NoiseError> {
         let mut length_bytes = vec![0; 2 as usize];
         let read_buf = ReadBuf::new(&mut length_bytes);
         crate::noiseio::NoiseLengthRead(&mut self.0, read_buf, PhantomData::<T>).await?;
@@ -82,7 +82,7 @@ impl<T: Config, I> IORequest for NoiseStream<T, I, TransportMode> where I: Async
     }
 
     ///encrypts data and writes into underlying IO 
-    async fn write<'a>(&'a mut self, bytes: &'a [u8]) -> Result<(), NoiseError> {
+    async fn write(& mut self, bytes: & [u8]) -> Result<(), NoiseError> {
         let mut encrypted_buffer = vec![0; bytes.len() + EXTRA_ENCRYPT_SPACE];
         let encrypted_data_len = if self.1.initiator {
             self.1.initiator_cipher_state.encrypt(&bytes, &mut encrypted_buffer[..])?
@@ -97,7 +97,7 @@ impl<T: Config, I> IORequest for NoiseStream<T, I, TransportMode> where I: Async
     }
 
     /// flushes underlying io
-    async fn flush<'a>(&'a mut self) -> Result<(), NoiseError> {
+    async fn flush(& mut self) -> Result<(), NoiseError> {
         self.0.flush().await?;
         Ok(())
     }

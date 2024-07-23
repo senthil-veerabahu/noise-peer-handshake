@@ -101,24 +101,24 @@ impl<T: Config> TryInto<AuthenticatedNoisePeer<T>> for NoisePeer<T> {
 
 
 pub trait IORequest {
-    async fn read<'a>(&'a mut self, bytes: &'a mut Vec<u8>) -> Result<(), NoiseError>;
-    async fn write<'a>(&'a mut self, bytes: &'a [u8]) -> Result<(), NoiseError>;
+    async fn read(& mut self, bytes: & mut Vec<u8>) -> Result<(), NoiseError>;
+    async fn write(& mut self, bytes: & [u8]) -> Result<(), NoiseError>;
 
-    async fn flush<'a>(&'a mut self) -> Result<(), NoiseError>;
+    async fn flush(& mut self) -> Result<(), NoiseError>;
 }
 
 impl <T:Config> IORequest for AuthenticatedNoisePeer<T>{
-    async fn read<'a>(&'a mut self, bytes: &'a mut Vec<u8>) -> Result<(), NoiseError> {
+    async fn read(&mut self, bytes: & mut Vec<u8>) -> Result<(), NoiseError> {
         self.noise_stream.read(bytes).await?;
         Ok(())
     }
 
-    async fn write<'a>(&'a mut self, bytes: &'a [u8]) -> Result<(), NoiseError> {
+    async fn write(& mut self, bytes: & [u8]) -> Result<(), NoiseError> {
         self.noise_stream.write(bytes).await?;
         Ok(())
     }
 
-    async fn flush<'a>(&'a mut self) -> Result<(), NoiseError> {
+    async fn flush(& mut self) -> Result<(), NoiseError> {
         self.noise_stream.flush().await?;
         Ok(())
     }
