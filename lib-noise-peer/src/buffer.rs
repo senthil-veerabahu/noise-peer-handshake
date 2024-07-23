@@ -85,50 +85,75 @@ impl<T: Copy + Default> NoiseBuffer<T> {
 }
 
 #[test]
-fn test_write_buffer() {
-    let mut buffer = NoiseBuffer {
-        buffer: vec![],
-        index: 0,
-    };
+fn test_buffer_write_next() {
+    let mut buffer = NoiseBuffer::new();
 
     assert_eq!(0, buffer.len());
 
     let data = b"hello";
     buffer.write_next(data);
     assert_eq!(buffer.index, data.len());
+}
 
+#[test]
+fn test_buffer_clear() {
+    let mut buffer = NoiseBuffer::<u8>::new();
+    let data = b"hello";
+    buffer.write_next(data);
     buffer.clear();
     assert_eq!(buffer.index, 0);
     assert_eq!(0, buffer.len());
+}
 
-
+#[test]
+fn test_additional_capacity() {
+    let mut buffer = NoiseBuffer::<u8>::new();
     let data = b"hello";
     buffer.write_next(data);
-
-    //let data = b"hello world";
-
-    /*buffer.replace(data.to_vec());
-    assert_eq!(buffer.len(), data.len());
-    assert_eq!(0, buffer.index);*/
-
-
     buffer.ensure_additional_capacity(100);
     assert_eq!(buffer.len(), 100 + data.len());
     assert_eq!(data.len(), buffer.index);
 
-    let slice = buffer.get_next_slice(100);
-    assert_eq!(slice.len(), 100);
+}
+
+#[test]
+fn test_get_rest_mut_slice() {
+    let mut buffer = NoiseBuffer::<u8>::new();
+    let data = b"hello";
+    buffer.write_next(data);
 
     let slice = buffer.get_rest_mut_slice(1000);
     assert_eq!(slice.len(), 1000);
     assert_eq!(data.len(), buffer.index);
+}
+#[test]
+fn test_buffer_trim_to_length() {
+    let mut buffer = NoiseBuffer::<u8>::new();
+    let data = b"hello";
+    buffer.write_next(data);
+    buffer.ensure_additional_capacity(100);
 
     buffer.trim_to_length_from_index(10);
     assert_eq!(data.len() + 10, buffer.len());
+}
+
+#[test]
+fn test_buffer_get_filled_data_as_slice() {
+    let mut buffer = NoiseBuffer::<u8>::new();
+    let data = b"hello";
+    buffer.write_next(data);
+    buffer.ensure_additional_capacity(100);
+
 
     let result = buffer.get_filled_data_as_slice();
     assert_eq!(result.len(), data.len());
+}
 
+#[test]
+fn test_buffer_increment_index(){
+    let mut buffer = NoiseBuffer::<u8>::new();
+    let data = b"hello";
+    buffer.write_next(data);
     buffer.increment_index(100);
     assert_eq!(data.len() + 100, buffer.index);
 }
@@ -140,7 +165,6 @@ fn test_read_buffer() {
         buffer: data.to_vec(),
         index: 0,
     };
-
     assert_eq!(data.len(), buffer.len());
 
     let slice = buffer.get_next_slice(2);
