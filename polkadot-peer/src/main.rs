@@ -26,20 +26,20 @@ async fn main() {
 
         let connection: BoxFuture<Result<(), NoiseError>> = async {
 
-            ///Generate Local Client id keys
+            //Generate Local Client id keys
             let id_keys = libp2p_identity::Keypair::generate_ed25519();
 
-            ///Connect to host
+            //Connect to host
             let stream = TcpStream::connect(host).await?;
 
 
-            /// Create a future::io stream from tcp stream
+            // Create a future::io stream from tcp stream
             let mut future_io_tcpstream = FutureIOTcpStream(stream);
 
-            ///Negotiate noise protocol
+            //Negotiate noise protocol
             NoisePeer::<TCPConfig>::negotiate(&mut future_io_tcpstream).await?;
 
-            /// perform handshake
+            // perform handshake
             let init_data: lib_noise_peer::noisepeer::NoiseInitData<TCPConfig> = (future_io_tcpstream.0, id_keys, "Noise_XX_25519_ChaChaPoly_SHA256".to_owned(), true);
             let mut noise_peer: NoisePeer<TCPConfig> = init_data.try_into()?;
             noise_peer.execute_handshake(true).await?;
@@ -49,13 +49,13 @@ async fn main() {
 
             let mut authenticated_peer: AuthenticatedNoisePeer<TCPConfig> = noise_peer.try_into()?;
 
-            /// Send test message "hello" to substrate
+            // Send test message "hello" to substrate
             trace!("trying to send hello to polkadot peer");
             authenticated_peer.write(b"Hello").await?;
             authenticated_peer.flush().await?;
 
 
-            /// read response from server if any
+            // read response from server if any
             let mut v = vec![0; 2014];
             authenticated_peer.read(&mut v).await?;
             println!("{:?}", v);
