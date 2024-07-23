@@ -6,19 +6,17 @@
 
 Clone the repository by running the below command
 
-```text
-cd $HOME
-mkdir -p test-noise-hanshake
-cd test-noise-hanshake
-git clone https://gitlab.com/coderodent/noise-peer-handshake.git
-cd $HOME/test-noise-hanshake/noise-peer-handshake
-```
+
 
 ### Install Rust
 For building the project requires rust, PROTOC, CLANG, CC. The below command installs all of them. 
 
 ```shell
-bash set-up-rust.sh
+curl https://sh.rustup.rs -sSf | sh
+sudo apt-get update
+sudo apt install build-essential
+sudo apt-get install protobuf-compiler
+sudo apt install -y clang
 ```
 
 If you already have rust installed, you can run the below command to install build essentials
@@ -50,6 +48,7 @@ cd substrate-node-template
 
 To build substrate node template, run the below command. This command takes about 15 mins to complete
 ```shell
+. ~/.bashrc 
 cd $HOME/test-noise-hanshake/substrate-node-template
 cargo build --release
 ```
@@ -165,3 +164,11 @@ After successful handshake, "hello" string is sent to peer and no reponse is rec
 2024-07-23T10:22:04.721544Z  INFO lib_noise_peer::noiseio: reading  noise frame  data length...
 2024-07-23T10:22:04.721562Z TRACE lib_noise_peer::noiseio: waiting to read  noise frame data length...
 ```
+
+
+### Test
+
+<font color="goldenred">Refer to lib-noise-peer/tests/mod.rs </font>
+
+The test uses in  tokio duplexstream to create connection between initiator and responder and performs the handshake. 
+the handshake is successful, it uses the two generated cipher states to encrypt and decrypt messages 

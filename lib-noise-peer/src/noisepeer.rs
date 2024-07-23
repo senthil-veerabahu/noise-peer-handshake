@@ -35,7 +35,7 @@ impl Config for TCPConfig {
 }
 
 pub struct AuthenticatedNoisePeer<T: Config> {
-    pub noise_stream: NoiseStream<T, T::IO, TransportMode>,
+    noise_stream: NoiseStream<T, T::IO, TransportMode>,
 }
 
 

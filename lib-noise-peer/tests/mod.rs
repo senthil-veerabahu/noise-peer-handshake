@@ -53,15 +53,15 @@ async fn test_e2e_noise_handshake() {
 
         let mut read_data = Vec::default();
         let initiator_hello = b"hello from initiator";
-        authenticated_initiator.noise_stream.write(initiator_hello).await?;
-        authenticated_responder.noise_stream.read(&mut read_data).await?;
+        authenticated_initiator.write(initiator_hello).await?;
+        authenticated_responder.read(&mut read_data).await?;
         assert_eq!(initiator_hello, &read_data[..]);
 
 
         let mut read_data = Vec::default();
         let responder_hello = b"hello from responder";
-        authenticated_responder.noise_stream.write(responder_hello).await?;
-        authenticated_initiator.noise_stream.read(&mut read_data).await?;
+        authenticated_responder.write(responder_hello).await?;
+        authenticated_initiator.read(&mut read_data).await?;
         assert_eq!(responder_hello, &read_data[..]);
         Ok(())
     }.boxed();
