@@ -5,7 +5,7 @@ use tokio::net::TcpStream;
 use lib_noise_peer::errors::NoiseError;
 use lib_noise_peer::noisepeer::{AuthenticatedNoisePeer, IORequest, NoisePeer, TCPConfig};
 use libp2p_tcp::tokio::TcpStream as FutureIOTcpStream;
-use tracing::{debug, error, info, Level, trace, warn};
+use tracing::{debug, error, info, Level, trace};
 
 use tracing_subscriber::{EnvFilter, fmt, prelude::*};
 
@@ -16,7 +16,7 @@ async fn main() {
         .with(EnvFilter::from_default_env().add_directive(Level::DEBUG.into()))
         .init();
 
-    let mut args: Vec<String> = env::args().collect();
+    let args: Vec<String> = env::args().collect();
     let program_args = &args[1..];
 
     info!("host is {:?}", args);
@@ -26,7 +26,7 @@ async fn main() {
 
         let connection: BoxFuture<Result<(), NoiseError>> = async {
             let id_keys = libp2p_identity::Keypair::generate_ed25519();
-            let mut stream = TcpStream::connect(host).await?;
+            let stream = TcpStream::connect(host).await?;
             //let mut stream = TcpStream::connect("127.0.0.1:30333").await?;
             let mut future_io_tcpstream = FutureIOTcpStream(stream);
             NoisePeer::<TCPConfig>::negotiate(&mut future_io_tcpstream).await?;
