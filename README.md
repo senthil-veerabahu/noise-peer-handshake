@@ -74,8 +74,8 @@ cd noise-peer-handshake/polkadot-peer/
 
 To run the client
 ```shell
-cd $HOME/tests-noise-hanshake/noise-peer-handshake/
-cargo run -- HOST_OFSUBSTRATE:PORT
+cd $HOME/test-noise-hanshake/noise-peer-handshake/
+cargo run -- HOST_OF_SUB_STRATE:PORT
 ```
 
 PORT is usually 30333
