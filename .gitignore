@@ -1,2 +1,7 @@
 /target
 /Cargo.lock
+/lib-noise-peer/Cargo.lock
+/documentation_added.patch
+/.idea/modules.xml
+/.idea/noise-peer-handshake.iml
+/.idea/vcs.xml
