@@ -168,7 +168,7 @@ After successful handshake, "hello" string is sent to peer and no reponse is rec
 
 ### Test
 
-<font color="goldenred">Refer to lib-noise-peer/tests/mod.rs </font>
+**Refer to lib-noise-peer/tests/mod.rs**
 
 The test uses in  tokio duplexstream to create connection between initiator and responder and performs the handshake. 
 the handshake is successful, it uses the two generated cipher states to encrypt and decrypt messages 
