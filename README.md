@@ -4,8 +4,6 @@
 
 ## Getting started
 
-Clone the repository by running the below command
-
 
 
 ### Install Rust
