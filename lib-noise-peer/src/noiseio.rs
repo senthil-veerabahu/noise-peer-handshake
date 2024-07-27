@@ -23,7 +23,7 @@ use crate::noisepeer::{Config, HandshakeMode, IORequest, TCPConfig, TransportMod
 
 
 // /NoiseStream encapsulates the underlying IO stream for async read/write operation
-/// T is the Config object used. I is the underlying IO type and S is the Noise Stream Mode(It can be either Handshake mode or Transport mode
+/// T is the Config object used. S is the Noise Stream Mode(It can be either Handshake mode or Transport mode
 #[pin_project]
 pub struct NoiseStream<T: Config, S>(#[pin]pub T::IO, pub S);
 
