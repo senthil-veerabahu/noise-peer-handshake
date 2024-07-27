@@ -21,7 +21,7 @@ impl<T: Config> NoisePeer<T> {
     fn initialize() {}
 }
 
-pub trait Config: Send{
+pub trait Config{
     type IO: AsyncRead + AsyncWrite + Send + Sync + Unpin + 'static;
 
     type FutureIO: futures::io::AsyncRead + futures::io::AsyncWrite + Send + Sync + Unpin;
