@@ -25,29 +25,29 @@ use crate::noisepeer::{Config, HandshakeMode, IORequest, TCPConfig, TransportMod
 // /NoiseStream encapsulates the underlying IO stream for async read/write operation
 /// T is the Config object used. I is the underlying IO type and S is the Noise Stream Mode(It can be either Handshake mode or Transport mode
 #[pin_project]
-pub struct NoiseStream<T: Config, I, S>(#[pin]pub I, pub S, pub PhantomData<T>);
+pub struct NoiseStream<T: Config, S>(#[pin]pub T::IO, pub S);
 
 
 /// Implements IORequest for noise stream for Handshake mode.
-impl<T: Config, I> IORequest for NoiseStream<T, I, HandshakeMode> where I: AsyncRead + AsyncWrite + Unpin {
+impl<T: Config> IORequest for NoiseStream<T, HandshakeMode>{
     /// Reads data from IO into `bytes`
     async fn read(& mut self, bytes: & mut Vec<u8>) -> Result<(), NoiseError> {
         let mut length_bytes = vec![0; 2 as usize];
         let read_buf = ReadBuf::new(&mut length_bytes);
-        NoiseLengthRead(&mut self.0, read_buf, PhantomData::<T>).await?;
+        NoiseLengthRead::<T>(&mut self.0, read_buf).await?;
 
         let length = u16::from_be_bytes(length_bytes.try_into().unwrap());
         bytes.resize(length as usize, 0);
-        NoiseFrameRead(&mut self.0, length as usize, ReadBuf::new(bytes), PhantomData::<T>).await?;
+        NoiseFrameRead::<T>(&mut self.0, length as usize, ReadBuf::new(bytes)).await?;
         Ok(())
     }
 
     /// Writes data `bytes` into IO into 
     async fn write(& mut self, bytes: & [u8]) -> Result<(), NoiseError> {
         let x = &mut self.0;
-        NoiseLengthWrite(x, bytes.len() as u16).await?;
+        NoiseLengthWrite::<T>(x, bytes.len() as u16).await?;
         //x.flush().await?;
-        NoiseFrameWrite(x, bytes).await?;
+        NoiseFrameWrite::<T>(x, bytes).await?;
         Ok(())
     }
 
@@ -59,17 +59,17 @@ impl<T: Config, I> IORequest for NoiseStream<T, I, HandshakeMode> where I: Async
 }
 
 /// Implements IORequest for noise stream for transport  mode. In transport mode, the data needs to encrypted and decrypted while sending and receiving on the wire
-impl<T: Config, I> IORequest for NoiseStream<T, I, TransportMode> where I: AsyncWrite + Unpin + AsyncRead {
+impl<T: Config> IORequest for NoiseStream<T, TransportMode> {
     ///Reads underlying IO data and decrypts it into `bytes` 
     async fn read(& mut self, bytes: & mut Vec<u8>) -> Result<(), NoiseError> {
         let mut length_bytes = vec![0; 2 as usize];
         let read_buf = ReadBuf::new(&mut length_bytes);
-        crate::noiseio::NoiseLengthRead(&mut self.0, read_buf, PhantomData::<T>).await?;
+        crate::noiseio::NoiseLengthRead::<T>(&mut self.0, read_buf).await?;
         let length = u16::from_be_bytes(length_bytes.try_into().unwrap());
         bytes.resize(length as usize, 0);
         let mut encrypted_data = vec![0; length as usize];
         encrypted_data.resize(length as usize, 0);
-        crate::noiseio::NoiseFrameRead(&mut self.0, length as usize, ReadBuf::new(&mut encrypted_data), PhantomData::<T>).await?;
+        crate::noiseio::NoiseFrameRead::<T>(&mut self.0, length as usize, ReadBuf::new(&mut encrypted_data)).await?;
         bytes.resize(length as usize, 0);
 
         let decrypted_data_len = if self.1.initiator {
@@ -91,8 +91,8 @@ impl<T: Config, I> IORequest for NoiseStream<T, I, TransportMode> where I: Async
         };
         encrypted_buffer.truncate(encrypted_data_len);
         //let io: &'static T::IO = &mut self.0;
-        NoiseLengthWrite(&mut self.0, encrypted_data_len as u16).await?;
-        NoiseFrameWrite(&mut self.0, &encrypted_buffer[..]).await?;
+        NoiseLengthWrite::<T>(&mut self.0, encrypted_data_len as u16).await?;
+        NoiseFrameWrite::<T>(&mut self.0, &encrypted_buffer[..]).await?;
         Ok(())
     }
 
@@ -106,24 +106,24 @@ impl<T: Config, I> IORequest for NoiseStream<T, I, TransportMode> where I: Async
 
 ///struct to represent reading of length of data from io(i.e first two bytes of noise data)
 #[pin_project]
-struct NoiseLengthRead<'a, T, I>(#[pin]&'a mut I, ReadBuf<'a>, PhantomData<T>);
+struct NoiseLengthRead<'a, T:Config>(#[pin]&'a mut T::IO, ReadBuf<'a>);
 
 ///struct to represent reading of frame data from io
 #[pin_project]
-struct NoiseFrameRead<'a, T, I>(#[pin]&'a mut I, usize, ReadBuf<'a>, PhantomData<T>);
+struct NoiseFrameRead<'a, T:Config>(#[pin]&'a mut T::IO, usize, ReadBuf<'a>);
 
 
 ///struct to represent writing of frame data into io
 #[pin_project]
-struct NoiseFrameWrite<'a, I>(#[pin] &'a mut I, &'a [u8]);
+struct NoiseFrameWrite<'a, T:Config>(#[pin] &'a mut T::IO, &'a [u8]);
 
 ///struct to represent writing of frame length data into io(i.e first two bytes of noise data)
 #[pin_project]
-struct NoiseLengthWrite<'a, I>(#[pin]  &'a mut I, u16) /*where T: Config<IO=I>*/;
+struct NoiseLengthWrite<'a, T:Config>(#[pin]  &'a mut T::IO, u16) /*where T: Config<IO=I>*/;
 
 
 ///Implements future for NoiseFrameWrite
-impl<'a, I> Future for NoiseFrameWrite<'a, I> where I: AsyncWrite + Unpin {
+impl<'a, T:Config> Future for NoiseFrameWrite<'a, T>{
     type Output = Result<(), Error>;
 
 
@@ -161,7 +161,7 @@ impl<'a, I> Future for NoiseFrameWrite<'a, I> where I: AsyncWrite + Unpin {
 
 
 ///Implements future for NoiseLengthWrite
-impl<'a, I> Future for NoiseLengthWrite<'a, I> where I: AsyncWrite + Unpin {
+impl<'a, T:Config> Future for NoiseLengthWrite<'a, T> {
     type Output = Result<(), Error>;
     fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
         tracing::debug!("try writing noise frame data length... ");
@@ -196,7 +196,7 @@ impl<'a, I> Future for NoiseLengthWrite<'a, I> where I: AsyncWrite + Unpin {
 
 
 ///Implements future for NoiseLengthRead
-impl<'a, T, I> Future for NoiseLengthRead<'a, T, I> where I: AsyncRead + Unpin {
+impl<'a, T:Config> Future for NoiseLengthRead<'a, T> {
     type Output = Result<(), Error>;
 
     fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
@@ -233,7 +233,7 @@ impl<'a, T, I> Future for NoiseLengthRead<'a, T, I> where I: AsyncRead + Unpin {
 
 ///Implements future for NoiseFrameRead
 
-impl<'a, T, I> Future for NoiseFrameRead<'a, T, I> where I: AsyncRead + Unpin {
+impl<'a, T:Config> Future for NoiseFrameRead<'a, T>{
     type Output = Result<(), Error>;
 
     fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
@@ -274,75 +274,91 @@ impl<'a, T, I> Future for NoiseFrameRead<'a, T, I> where I: AsyncRead + Unpin {
         .init();
 }*/
 
-#[tokio::test]
-async fn test_noise_frame_reader() {
-    //setup_trace();
-    use tokio::io::{self, AsyncReadExt};
-    let (mut sender, mut receiver) = tokio::io::duplex(2048);
-    let message = b"hello";
 
-    sender.write(&u16::to_be_bytes(message.len() as u16)).await;
-    sender.write(message).await;
-    sender.flush().await;
-    let mut length_bytes = vec![0 as u8; 2 as usize];
-    let mut body_bytes = vec![0 as u8; message.len()];
-    NoiseLengthRead(&mut receiver, ReadBuf::new(&mut length_bytes), PhantomData::<TCPConfig>).await;
-    assert_eq!(message.len() as u16, u16::from_be_bytes(length_bytes.try_into().unwrap()));
-    NoiseFrameRead(&mut receiver, message.len(), ReadBuf::new(&mut body_bytes), PhantomData::<TCPConfig>).await;
-    body_bytes.truncate(body_bytes.len());
-    assert_eq!(String::from_utf8(message.to_vec()), String::from_utf8(body_bytes));
+
+
+mod test {
+    use super::*;
+    use libp2p_tcp::tokio::TcpStream;
+    use tokio::io::DuplexStream;
+    use crate::noisepeer::Config;
+
+    struct InMemoryStreamConfig;
+
+    impl Config for InMemoryStreamConfig {
+        type IO = DuplexStream;
+        type FutureIO = TcpStream;
+    }
+
+    #[tokio::test]
+    async fn test_noise_frame_reader() {
+        //setup_trace();
+        use tokio::io::{self, AsyncReadExt};
+        let (mut sender, mut receiver) = tokio::io::duplex(2048);
+        let message = b"hello";
+
+        sender.write(&u16::to_be_bytes(message.len() as u16)).await;
+        sender.write(message).await;
+        sender.flush().await;
+        let mut length_bytes = vec![0 as u8; 2 as usize];
+        let mut body_bytes = vec![0 as u8; message.len()];
+        NoiseLengthRead::<InMemoryStreamConfig>(&mut receiver, ReadBuf::new(&mut length_bytes)).await;
+        assert_eq!(message.len() as u16, u16::from_be_bytes(length_bytes.try_into().unwrap()));
+        NoiseFrameRead::<InMemoryStreamConfig>(&mut receiver, message.len(), ReadBuf::new(&mut body_bytes)).await;
+        body_bytes.truncate(body_bytes.len());
+        assert_eq!(String::from_utf8(message.to_vec()), String::from_utf8(body_bytes));
+    }
+
+    #[tokio::test]
+    async fn test_noise_frame_reader_delayed_data_arrival_test() {
+        use tokio::io::{self, AsyncReadExt};
+        let (mut sender, mut receiver) = tokio::io::duplex(2048);
+
+        //Write data
+        let message = b"hello";
+        sender.write(&u16::to_be_bytes(message.len() as u16)).await;
+        sender.write(message).await;
+        sender.flush().await;
+        let mut length_bytes = vec![0 as u8; 2 as usize];
+        let mut body_bytes = vec![0 as u8; message.len() + 5];
+
+
+        //Read length
+        NoiseLengthRead::<InMemoryStreamConfig>(&mut receiver, ReadBuf::new(&mut length_bytes)).await;
+        assert_eq!(message.len() as u16, u16::from_be_bytes(length_bytes.try_into().unwrap()));
+
+
+        //Send more data after 2 seconds
+        let f = tokio::spawn(async move {
+            sleep(tokio::time::Duration::from_millis(2000)).await;
+            sender.write(b"world").await;
+        });
+        let expected_data = b"helloworld";
+        let frame_read = NoiseFrameRead::<InMemoryStreamConfig>(&mut receiver, message.len(), ReadBuf::new(&mut body_bytes));
+
+        //wait for data to arrive using join
+        tokio::join!(f,frame_read );
+
+        body_bytes.truncate(body_bytes.len());
+        assert_eq!(String::from_utf8(expected_data.to_vec()), String::from_utf8(body_bytes));
+    }
+
+    #[tokio::test]
+    async fn test_noise_frame_writer() {
+        use tokio::io::{self, AsyncReadExt};
+        let (mut sender, mut receiver) = tokio::io::duplex(2048);
+        let message = b"hello";
+
+
+        let mut length_bytes = vec![0 as u8; 2 as usize];
+        let mut body_bytes = vec![0 as u8; message.len()];
+        NoiseLengthWrite::<InMemoryStreamConfig>(&mut sender, message.len() as u16).await;
+        NoiseFrameWrite::<InMemoryStreamConfig>(&mut sender, message).await;
+
+        receiver.read(&mut length_bytes[..]).await;
+        receiver.read(&mut body_bytes[..]).await;
+
+        assert_eq!(message.len() as u16, u16::from_be_bytes(length_bytes.try_into().unwrap()));
+        assert_eq!(String::from_utf8(message.to_vec()), String::from_utf8(body_bytes));
+    }
 }
-
-#[tokio::test]
-async fn test_noise_frame_reader_delayed_data_arrival_test() {
-    use tokio::io::{self, AsyncReadExt};
-    let (mut sender, mut receiver) = tokio::io::duplex(2048);
-
-    //Write data
-    let message = b"hello";
-    sender.write(&u16::to_be_bytes(message.len() as u16)).await;
-    sender.write(message).await;
-    sender.flush().await;
-    let mut length_bytes = vec![0 as u8; 2 as usize];
-    let mut body_bytes = vec![0 as u8; message.len() + 5];
-
-
-    //Read length
-    NoiseLengthRead(&mut receiver, ReadBuf::new(&mut length_bytes), PhantomData::<TCPConfig>).await;
-    assert_eq!(message.len() as u16, u16::from_be_bytes(length_bytes.try_into().unwrap()));
-
-
-    //Send more data after 2 seconds
-    let f = tokio::spawn(async move {
-        sleep(tokio::time::Duration::from_millis(2000)).await;
-        sender.write(b"world").await;
-    });
-    let expected_data = b"helloworld";
-    let frame_read = NoiseFrameRead(&mut receiver, message.len(), ReadBuf::new(&mut body_bytes), PhantomData::<TCPConfig>);
-
-    //wait for data to arrive using join
-    tokio::join!(f,frame_read );
-
-    body_bytes.truncate(body_bytes.len());
-    assert_eq!(String::from_utf8(expected_data.to_vec()), String::from_utf8(body_bytes));
-}
-
-#[tokio::test]
-async fn test_noise_frame_writer() {
-    use tokio::io::{self, AsyncReadExt};
-    let (mut sender, mut receiver) = tokio::io::duplex(2048);
-    let message = b"hello";
-
-
-    let mut length_bytes = vec![0 as u8; 2 as usize];
-    let mut body_bytes = vec![0 as u8; message.len()];
-    NoiseLengthWrite(&mut sender, message.len() as u16).await;
-    NoiseFrameWrite(&mut sender, message).await;
-
-    receiver.read(&mut length_bytes[..]).await;
-    receiver.read(&mut body_bytes[..]).await;
-
-    assert_eq!(message.len() as u16, u16::from_be_bytes(length_bytes.try_into().unwrap()));
-    assert_eq!(String::from_utf8(message.to_vec()), String::from_utf8(body_bytes));
-}
-

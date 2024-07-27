@@ -430,7 +430,7 @@ pub struct HandshakeSession<T: Config> {
 
     pub read_buffer: NoiseBuffer<u8>,
     pub write_buffer: NoiseBuffer<u8>,
-    pub underlying_io: NoiseStream<T, T::IO, HandshakeMode>,
+    pub underlying_io: NoiseStream<T,  HandshakeMode>,
     symmetric_state: SymmetricState,
 
 }
@@ -572,7 +572,7 @@ impl<T: Config> HandshakeSession<T> {
         intermediate_cipher_state: CipherState,
         local_keypair_identity: KeypairIdentity,
         remote_keypair_identity: KeypairIdentity,
-        underlying_io: NoiseStream<T, T::IO, HandshakeMode>,
+        underlying_io: NoiseStream<T, HandshakeMode>,
         output_cipher_states: (CipherState, CipherState, ),
     ) -> Self {
         let mut result = HandshakeSession {
@@ -609,7 +609,7 @@ impl<T: Config> HandshakeSession<T> {
 
 
     /// Completes the handshake and returns the two derived cipher keys and the underlying io
-    pub fn complete_handshake_and_get_keys(mut self) -> Result<((CipherState, CipherState), NoiseStream<T, T::IO, HandshakeMode>), NoiseError> {
+    pub fn complete_handshake_and_get_keys(mut self) -> Result<((CipherState, CipherState), NoiseStream<T, HandshakeMode>), NoiseError> {
         self.symmetric_state.split(&mut self.output_cipher_states.0, &mut self.output_cipher_states.1);
         Ok((self.output_cipher_states, self.underlying_io, ))
     }

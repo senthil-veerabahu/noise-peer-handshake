@@ -17,7 +17,7 @@ use crate::noisepeer::{Config, HandshakeMode};
 /// Name of the protocol to use. Noise params are derived from protocol name. for e.g protocl name could be "Noise_XX_25519_ChaChaPoly_SHA256"
 pub fn build_handshake_session<'b, C, T, I>(prologue: Vec<u8>, private_key: &'b SecretKey<C>,
                                             local_keypair_identity: KeypairIdentity,
-                                            io: NoiseStream<T, I, HandshakeMode>,
+                                            io: NoiseStream<T, HandshakeMode>,
                                             protocol_name: String,
                                             initiator:bool,
 ) -> Result<HandshakeSession<T>, NoiseError>
