@@ -1,10 +1,8 @@
 # Noise Peer Handshake
 
-
-
-## Getting started
-
-
+The lib-noise-peer library tries to emulate https://docs.rs/libp2p-noise/latest/libp2p_noise/ to perform noise handshake after tcp connection is established. 
+The library currently only support XX handshake pattern(both parties have static key and exchange their static public keys). 
+The library is tested by connecting to polkadot's substrate node running on 30333 port.  
 
 ### Install Rust
 For building the project requires rust, PROTOC, CLANG, CC. The below command installs all of them. 
