@@ -287,7 +287,6 @@ mod test {
 
     use crate::noisepeer::Config;
 
-    
 
     struct InMemoryStreamConfig;
 

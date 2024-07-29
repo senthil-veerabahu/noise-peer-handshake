@@ -147,6 +147,7 @@ fn clear_read_buffer<T: Config>(handshake_session: &mut HandshakeSession<T>) -> 
 pub struct NoiseTokenAction<T: Config>(Option<IOAction<T>>, Action<T>, Option<IOAction<T>>);
 
 ///Noise Token represents the enumeration of various possible tokens in Noise protocol
+#[allow(dead_code)]
 enum NoiseToken<T: Config> {
     E {
         action: NoiseTokenAction<T>
@@ -343,12 +344,6 @@ fn decrypt_payload_and_mix_hash_for_responder<T: Config>(handshake_session: &mut
     }
     Ok(())
 }
-
-
-struct MessagePattern<T: Config> {
-    patterns: Vec<NoiseToken<T>>,
-}
-
 
 pub struct NoiseHandshakeType<T: Config> {
     patterns: Vec<NoiseToken<T>>,

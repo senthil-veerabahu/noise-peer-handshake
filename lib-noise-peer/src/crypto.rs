@@ -228,6 +228,7 @@ impl Keypair<X25519Spec> {
     }
 }
 
+#[allow(unused)]
 impl<T: Zeroize> Keypair<T> {
     /// The public key of the DH keypair.
     pub fn public(&self) -> &PublicKey<T> {
@@ -294,8 +295,10 @@ pub struct AuthenticKeypair<T: Zeroize> {
     pub identity: KeypairIdentity,
 }
 
+#[allow(unused)]
 impl<T: Zeroize> AuthenticKeypair<T> {
     /// Returns the public DH key of this keypair.
+
     pub fn public_dh_key(&self) -> &PublicKey<T> {
         &self.keypair.public
     }
