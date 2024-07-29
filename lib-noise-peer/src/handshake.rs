@@ -61,7 +61,7 @@ fn read_identity<T: Config>(handshake_session: &mut HandshakeSession<T>) -> BoxF
         let decrypt_length = handshake_session.symmetric_state.decrypt_and_mix_hash(handshake_session.read_buffer.get_rest(), &mut bytes)?;
         bytes.truncate(decrypt_length);
         let mut reader = BytesReader::from_bytes(&bytes[..]);
-        let mut pb_result = IdentityAndSignature::from_reader(&mut reader, &bytes[..])?;
+        let pb_result = IdentityAndSignature::from_reader(&mut reader, &bytes[..])?;
 
         handshake_session.remote_keypair_identity.signature = Some(pb_result.identity_sig.to_vec());
         let pk = libp2p_identity::PublicKey::try_decode_protobuf(&pb_result.identity_key)?;
@@ -82,7 +82,7 @@ fn verify_remote_static_key<T: Config>(handshake_session: &HandshakeSession<T>) 
         Some(remote_static_key) => {
             if let Some(remote_id_public_key) = &handshake_session.remote_keypair_identity.public {
                 /*if let Some(remote_static_key_sign) = handshake_session.remote_keypair_identity.signature {*/
-                if (!verify(&remote_id_public_key, &public_from_bytes(&remote_static_key[..handshake_session.dh_len()])?, &handshake_session.remote_keypair_identity.signature)) {
+                if !verify(&remote_id_public_key, &public_from_bytes(&remote_static_key[..handshake_session.dh_len()])?, &handshake_session.remote_keypair_identity.signature) {
                     event!(Level::INFO, "remote identity verification failed");
                     return Err(NoiseError::RemoteStaticKeySignatureVerificaitonFailed);
                 }
@@ -186,7 +186,7 @@ impl<T: Config> NoiseToken<T> {
 
 /// Perform EE(local ephemeral with remote ephemeral) DH operation
 fn initiator_dh_operation_ee<T: Config>(handshake_session: &mut HandshakeSession<T>,
-                                        payload: &[u8]) -> Result<(), NoiseError> {
+                                        #[allow(unused_variables)] payload: &[u8]) -> Result<(), NoiseError> {
     event!(Level::INFO, "performing ee dh operation...");
     let mut this = handshake_session;
     let mut dh_out = [0u8; MAXDHLEN];
@@ -263,7 +263,7 @@ fn write_ephemeral<T: Config>(
 }
 
 fn encrypt_payload_and_mix_hash_initator<T: Config>(handshake_session: &mut HandshakeSession<T>, payload: &[u8]) -> Result<(), NoiseError> {
-    if (handshake_session.initiator) {
+    if handshake_session.initiator {
         let length = handshake_session.symmetric_state.encrypt_and_mix_hash(payload, handshake_session.write_buffer.get_mut_rest(payload.len() + EXTRA_ENCRYPT_SPACE))?;
         handshake_session.write_buffer.trim_to_length_from_index(length);
     }
@@ -303,7 +303,7 @@ fn read_static_key<T: Config>(
         let temp = handshake_session.read_buffer.read_next(dh_len);
         temp
     };
-    if (handshake_session.remote_static_key.is_none()) {
+    if handshake_session.remote_static_key.is_none() {
         let mut remote_key: [u8; MAXDHLEN] = [0; MAXDHLEN];
         handshake_session.symmetric_state
             .decrypt_and_mix_hash(data, &mut remote_key[..dh_len])?;
@@ -327,7 +327,7 @@ pub fn read_ephemeral<T: Config>(handshake_session: &mut HandshakeSession<T>, pa
 
 
     handshake_session.remote_ephemeral_key = Some(key);
-    if (handshake_session.remote_ephemeral_key.is_some()) {
+    if handshake_session.remote_ephemeral_key.is_some() {
         handshake_session.symmetric_state.mix_hash(&handshake_session.remote_ephemeral_key.unwrap()[..ephimeral_key_len]);
     } else {
         return Err(NoiseError::MissingRemoteEphemeralKey);
@@ -337,7 +337,7 @@ pub fn read_ephemeral<T: Config>(handshake_session: &mut HandshakeSession<T>, pa
 }
 
 fn decrypt_payload_and_mix_hash_for_responder<T: Config>(handshake_session: &mut HandshakeSession<T>, payload: &[u8]) -> Result<(), NoiseError> {
-    if (!handshake_session.initiator) {
+    if !handshake_session.initiator {
         let length = handshake_session.symmetric_state.decrypt_and_mix_hash(payload, handshake_session.write_buffer.get_mut_rest(payload.len()))?;
         handshake_session.write_buffer.trim_to_length_from_index(length);
     }

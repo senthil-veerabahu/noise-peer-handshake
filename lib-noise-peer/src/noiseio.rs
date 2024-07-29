@@ -16,11 +16,11 @@ use tokio::io;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadBuf};
 use tokio::time::sleep;
 use tracing::{Level, trace};
+
 use crate::constants::EXTRA_ENCRYPT_SPACE;
 use crate::errors::NoiseError;
-use crate::noiseio::NoiseError::{*};
+use crate::noiseio::NoiseError::*;
 use crate::noisepeer::{Config, HandshakeMode, IORequest, TCPConfig, TransportMode};
-
 
 // /NoiseStream encapsulates the underlying IO stream for async read/write operation
 /// T is the Config object used. S is the Noise Stream Mode(It can be either Handshake mode or Transport mode
@@ -139,7 +139,7 @@ impl<'a, T:Config> Future for NoiseFrameWrite<'a, T>{
         match result {
             Poll::Ready(Ok(written_size)) => {
                 tracing::debug!("succesfully writter noise frame  data of length {}", written_size);
-                if (written_size == this.1.len()) {
+                if written_size == this.1.len() {
                     return Poll::Ready(Ok(()));
                 } else {
                     //cx.waker().wake_by_ref();
@@ -174,7 +174,7 @@ impl<'a, T:Config> Future for NoiseLengthWrite<'a, T> {
             Poll::Ready(Ok(written_size)) => {
                 tracing::debug!("successfully written noise frame metadata(length {})", written_size);
 
-                if (written_size >= length_bytes.len()) {
+                if written_size >= length_bytes.len() {
                     return Poll::Ready(Ok(()));
                 } else {
                     cx.waker().wake_by_ref();
@@ -210,7 +210,7 @@ impl<'a, T:Config> Future for NoiseLengthRead<'a, T> {
         match result {
             Poll::Ready(Ok(_)) => {
                 tracing::info!("read bytes of length {}", read_buf.filled().len());
-                if (read_buf.remaining() > 0) {
+                if read_buf.remaining() > 0 {
                     //cx.waker().wake_by_ref();
                     return Poll::Pending;
                 } else {
@@ -245,7 +245,7 @@ impl<'a, T:Config> Future for NoiseFrameRead<'a, T>{
         match result {
             Poll::Ready(Ok(read_bytes)) => {
                 tracing::info!("read bytes of length {}", read_buf.filled().len());
-                if (read_buf.remaining() > 0) {
+                if read_buf.remaining() > 0 {
                     //cx.waker().wake_by_ref();
                     return Poll::Pending;
                 } else {
@@ -278,10 +278,12 @@ impl<'a, T:Config> Future for NoiseFrameRead<'a, T>{
 
 
 mod test {
-    use super::*;
     use libp2p_tcp::tokio::TcpStream;
     use tokio::io::DuplexStream;
+
     use crate::noisepeer::Config;
+
+    use super::*;
 
     struct InMemoryStreamConfig;
 
@@ -292,8 +294,6 @@ mod test {
 
     #[tokio::test]
     async fn test_noise_frame_reader() {
-        //setup_trace();
-        use tokio::io::{self, AsyncReadExt};
         let (mut sender, mut receiver) = tokio::io::duplex(2048);
         let message = b"hello";
 
@@ -311,33 +311,32 @@ mod test {
 
     #[tokio::test]
     async fn test_noise_frame_reader_delayed_data_arrival_test() {
-        use tokio::io::{self, AsyncReadExt};
         let (mut sender, mut receiver) = tokio::io::duplex(2048);
 
         //Write data
         let message = b"hello";
-        sender.write(&u16::to_be_bytes(message.len() as u16)).await;
-        sender.write(message).await;
-        sender.flush().await;
+        let _ = sender.write(&u16::to_be_bytes(message.len() as u16)).await;
+        let _ = sender.write(message).await;
+        let _ = sender.flush().await;
         let mut length_bytes = vec![0 as u8; 2 as usize];
         let mut body_bytes = vec![0 as u8; message.len() + 5];
 
 
         //Read length
-        NoiseLengthRead::<InMemoryStreamConfig>(&mut receiver, ReadBuf::new(&mut length_bytes)).await;
+        let _ = NoiseLengthRead::<InMemoryStreamConfig>(&mut receiver, ReadBuf::new(&mut length_bytes)).await;
         assert_eq!(message.len() as u16, u16::from_be_bytes(length_bytes.try_into().unwrap()));
 
 
         //Send more data after 2 seconds
         let f = tokio::spawn(async move {
             sleep(tokio::time::Duration::from_millis(2000)).await;
-            sender.write(b"world").await;
+            let _ = sender.write(b"world").await;
         });
         let expected_data = b"helloworld";
         let frame_read = NoiseFrameRead::<InMemoryStreamConfig>(&mut receiver, message.len(), ReadBuf::new(&mut body_bytes));
 
         //wait for data to arrive using join
-        tokio::join!(f,frame_read );
+        let  _ = tokio::join!(f,frame_read );
 
         body_bytes.truncate(body_bytes.len());
         assert_eq!(String::from_utf8(expected_data.to_vec()), String::from_utf8(body_bytes));
@@ -345,18 +344,18 @@ mod test {
 
     #[tokio::test]
     async fn test_noise_frame_writer() {
-        use tokio::io::{self, AsyncReadExt};
+        use tokio::io::AsyncReadExt;
         let (mut sender, mut receiver) = tokio::io::duplex(2048);
         let message = b"hello";
 
 
         let mut length_bytes = vec![0 as u8; 2 as usize];
         let mut body_bytes = vec![0 as u8; message.len()];
-        NoiseLengthWrite::<InMemoryStreamConfig>(&mut sender, message.len() as u16).await;
-        NoiseFrameWrite::<InMemoryStreamConfig>(&mut sender, message).await;
+        let _ = NoiseLengthWrite::<InMemoryStreamConfig>(&mut sender, message.len() as u16).await;
+        let _ = NoiseFrameWrite::<InMemoryStreamConfig>(&mut sender, message).await;
 
-        receiver.read(&mut length_bytes[..]).await;
-        receiver.read(&mut body_bytes[..]).await;
+        let _ = receiver.read(&mut length_bytes[..]).await;
+        let _ = receiver.read(&mut body_bytes[..]).await;
 
         assert_eq!(message.len() as u16, u16::from_be_bytes(length_bytes.try_into().unwrap()));
         assert_eq!(String::from_utf8(message.to_vec()), String::from_utf8(body_bytes));

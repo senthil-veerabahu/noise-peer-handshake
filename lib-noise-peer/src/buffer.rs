@@ -47,7 +47,7 @@ impl<T: Copy + Default> NoiseBuffer<T> {
 
     //ensures additional capacityin the buffer. rust copy_slice operation requires both source and target to be of same length and this method tries to achieve that.
     fn ensure_additional_capacity(&mut self, additional_capacity: usize) {
-        if (self.buffer.len() < self.index + additional_capacity) {
+        if self.buffer.len() < self.index + additional_capacity {
             self.buffer.resize(self.index + additional_capacity, T::default());
         }
     }
