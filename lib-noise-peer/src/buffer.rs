@@ -53,18 +53,18 @@ impl<T: Copy + Default> NoiseBuffer<T> {
     }
 
     //Gets the next n data from buffer where n is the length of data requested. This is used during read operation. Index is not incremented
-    pub fn get_next_slice(&mut self, length: usize) -> &[T] {
+    pub fn get_next(&mut self, length: usize) -> &[T] {
         self.ensure_additional_capacity(length);
         &self.buffer[self.index..self.index + length]
     }
 
     //Gets rest of the data as immutable slice
-    pub fn get_rest_slice(&mut self) -> &[T] {
+    pub fn get_rest(&mut self) -> &[T] {
         &self.buffer[self.index..]
     }
 
     //Gets rest of the data as mutable slice. It ensure that the slice returned is at least as big as length. This is used during write operation
-    pub fn get_rest_mut_slice(&mut self, length: usize) -> &mut [T] {
+    pub fn get_mut_rest(&mut self, length: usize) -> &mut [T] {
         self.ensure_additional_capacity(length);
         &mut self.buffer[self.index..]
     }
@@ -75,11 +75,11 @@ impl<T: Copy + Default> NoiseBuffer<T> {
     }
 
     //increments the buffer index to index+length
-    pub fn increment_index(&mut self, length: usize) {
+    pub fn seek_to(&mut self, length: usize) {
         self.index = self.index + length;
     }
 
-    pub fn get_filled_data_as_slice(&self) -> &[T] {
+    pub fn get_filled_data(&self) -> &[T] {
         &self.buffer[..self.index]
     }
 }
@@ -117,12 +117,12 @@ fn test_additional_capacity() {
 }
 
 #[test]
-fn test_get_rest_mut_slice() {
+fn test_get_mut_rest() {
     let mut buffer = NoiseBuffer::<u8>::new();
     let data = b"hello";
     buffer.write_next(data);
 
-    let slice = buffer.get_rest_mut_slice(1000);
+    let slice = buffer.get_mut_rest(1000);
     assert_eq!(slice.len(), 1000);
     assert_eq!(data.len(), buffer.index);
 }
@@ -138,23 +138,23 @@ fn test_buffer_trim_to_length() {
 }
 
 #[test]
-fn test_buffer_get_filled_data_as_slice() {
+fn test_buffer_get_filled_data() {
     let mut buffer = NoiseBuffer::<u8>::new();
     let data = b"hello";
     buffer.write_next(data);
     buffer.ensure_additional_capacity(100);
 
 
-    let result = buffer.get_filled_data_as_slice();
+    let result = buffer.get_filled_data();
     assert_eq!(result.len(), data.len());
 }
 
 #[test]
-fn test_buffer_increment_index(){
+fn test_buffer_seek_to(){
     let mut buffer = NoiseBuffer::<u8>::new();
     let data = b"hello";
     buffer.write_next(data);
-    buffer.increment_index(100);
+    buffer.seek_to(100);
     assert_eq!(data.len() + 100, buffer.index);
 }
 
@@ -167,13 +167,13 @@ fn test_read_buffer() {
     };
     assert_eq!(data.len(), buffer.len());
 
-    let slice = buffer.get_next_slice(2);
+    let slice = buffer.get_next(2);
     assert_eq!(slice.len(), 2);
     assert_eq!(String::from_utf8(slice.to_vec()).unwrap(), "he");
-    buffer.increment_index(2);
+    buffer.seek_to(2);
 
 
-    let slice = buffer.get_rest_slice();
+    let slice = buffer.get_rest();
     assert_eq!(slice.len(), 3);
     assert_eq!(String::from_utf8(slice.to_vec()).unwrap(), "llo");
 

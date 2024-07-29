@@ -58,7 +58,7 @@ fn read_identity<T: Config>(handshake_session: &mut HandshakeSession<T>) -> BoxF
         event!(Level::INFO, "reading remote identity...");
         let mut bytes = BytesMut::new();
         bytes.resize(handshake_session.read_buffer.len(), 0);
-        let decrypt_length = handshake_session.symmetric_state.decrypt_and_mix_hash(handshake_session.read_buffer.get_rest_slice(), &mut bytes)?;
+        let decrypt_length = handshake_session.symmetric_state.decrypt_and_mix_hash(handshake_session.read_buffer.get_rest(), &mut bytes)?;
         bytes.truncate(decrypt_length);
         let mut reader = BytesReader::from_bytes(&bytes[..]);
         let mut pb_result = IdentityAndSignature::from_reader(&mut reader, &bytes[..])?;
@@ -112,8 +112,8 @@ fn write_identity<T: Config>(handshake_session: &mut HandshakeSession<T>) -> Box
         let mut writer = Writer::new(&mut identity_message);
         pb.write_message(&mut writer).expect("Encoding to succeed");
 
-        let length = handshake_session.symmetric_state.encrypt_and_mix_hash(identity_message.as_slice(), &mut handshake_session.write_buffer.get_rest_mut_slice(identity_message.len() + EXTRA_ENCRYPT_SPACE))?;
-        handshake_session.write_buffer.increment_index(length);
+        let length = handshake_session.symmetric_state.encrypt_and_mix_hash(identity_message.as_slice(), &mut handshake_session.write_buffer.get_mut_rest(identity_message.len() + EXTRA_ENCRYPT_SPACE))?;
+        handshake_session.write_buffer.seek_to(length);
 
         write_io(handshake_session).await?;
 
@@ -126,9 +126,9 @@ fn write_identity<T: Config>(handshake_session: &mut HandshakeSession<T>) -> Box
 fn write_io<T: Config>(handshake_session: &mut HandshakeSession<T>) -> BoxFuture<Result<(), NoiseError>> {
     async {
 
-        trace!("writing to io data of length {}", handshake_session.write_buffer.get_filled_data_as_slice().len());
-        trace!("write to io {:?}", handshake_session.write_buffer.get_filled_data_as_slice());
-        handshake_session.underlying_io.write(handshake_session.write_buffer.get_filled_data_as_slice()).await?;
+        trace!("writing to io data of length {}", handshake_session.write_buffer.get_filled_data().len());
+        trace!("write to io {:?}", handshake_session.write_buffer.get_filled_data());
+        handshake_session.underlying_io.write(handshake_session.write_buffer.get_filled_data()).await?;
         handshake_session.underlying_io.flush().await?;
         handshake_session.write_buffer.clear();
         Ok(())
@@ -264,7 +264,7 @@ fn write_ephemeral<T: Config>(
 
 fn encrypt_payload_and_mix_hash_initator<T: Config>(handshake_session: &mut HandshakeSession<T>, payload: &[u8]) -> Result<(), NoiseError> {
     if (handshake_session.initiator) {
-        let length = handshake_session.symmetric_state.encrypt_and_mix_hash(payload, handshake_session.write_buffer.get_rest_mut_slice(payload.len() + EXTRA_ENCRYPT_SPACE))?;
+        let length = handshake_session.symmetric_state.encrypt_and_mix_hash(payload, handshake_session.write_buffer.get_mut_rest(payload.len() + EXTRA_ENCRYPT_SPACE))?;
         handshake_session.write_buffer.trim_to_length_from_index(length);
     }
     Ok(())
@@ -278,10 +278,10 @@ fn write_static_key<T: Config>(handshake_session: &mut HandshakeSession<T>,
     event!(Level::INFO, "writing local static key...");
     let pub_key = handshake_session.local_static_key.pubkey();
     let pub_key: [u8; CIPHERKEYLEN] = pub_key.try_into().unwrap();
-    let write_bytes = handshake_session.write_buffer.get_rest_mut_slice(pub_key.len() + EXTRA_ENCRYPT_SPACE);
+    let write_bytes = handshake_session.write_buffer.get_mut_rest(pub_key.len() + EXTRA_ENCRYPT_SPACE);
     let length = handshake_session.symmetric_state.encrypt_and_mix_hash(&pub_key, write_bytes)?;
     handshake_session.write_buffer.trim_to_length_from_index(length);
-    handshake_session.write_buffer.increment_index(length);
+    handshake_session.write_buffer.seek_to(length);
     Ok(())
 }
 
@@ -322,8 +322,8 @@ pub fn read_ephemeral<T: Config>(handshake_session: &mut HandshakeSession<T>, pa
 
     let mut key: [u8; MAXDHLEN] = [0; MAXDHLEN];
     key[..ephimeral_key_len]
-        .copy_from_slice(&mut handshake_session.read_buffer.get_next_slice(ephimeral_key_len));
-    handshake_session.read_buffer.increment_index(ephimeral_key_len);
+        .copy_from_slice(&mut handshake_session.read_buffer.get_next(ephimeral_key_len));
+    handshake_session.read_buffer.seek_to(ephimeral_key_len);
 
 
     handshake_session.remote_ephemeral_key = Some(key);
@@ -338,7 +338,7 @@ pub fn read_ephemeral<T: Config>(handshake_session: &mut HandshakeSession<T>, pa
 
 fn decrypt_payload_and_mix_hash_for_responder<T: Config>(handshake_session: &mut HandshakeSession<T>, payload: &[u8]) -> Result<(), NoiseError> {
     if (!handshake_session.initiator) {
-        let length = handshake_session.symmetric_state.decrypt_and_mix_hash(payload, handshake_session.write_buffer.get_rest_mut_slice(payload.len()))?;
+        let length = handshake_session.symmetric_state.decrypt_and_mix_hash(payload, handshake_session.write_buffer.get_mut_rest(payload.len()))?;
         handshake_session.write_buffer.trim_to_length_from_index(length);
     }
     Ok(())
