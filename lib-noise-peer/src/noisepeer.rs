@@ -21,7 +21,7 @@ impl<T: Config> NoisePeer<T> {
     fn initialize() {}
 }
 
-pub trait Config: Send {
+pub trait Config{
     type IO: AsyncRead + AsyncWrite + Send + Sync + Unpin + 'static;
 
     type FutureIO: futures::io::AsyncRead + futures::io::AsyncWrite + Send + Sync + Unpin;
@@ -35,7 +35,7 @@ impl Config for TCPConfig {
 }
 
 pub struct AuthenticatedNoisePeer<T: Config> {
-    noise_stream: NoiseStream<T, T::IO, TransportMode>,
+    noise_stream: NoiseStream<T, TransportMode>,
 }
 
 
@@ -75,7 +75,7 @@ impl<T: Config> NoisePeer<T> {
                 initiator_cipher_state: keys.0,
                 responder_cipher_state: keys.1,
                 initiator,
-            }, PhantomData::<T>)
+            })
         })
 
 
@@ -143,7 +143,7 @@ impl<'a, T: Config> TryFrom<NoiseInitData<'a, T>> for NoisePeer<T> {
     fn try_from(value: NoiseInitData<'a, T>) -> Result<Self, Self::Error> {
         let dh_keys = crate::crypto::Keypair::<X25519Spec>::new();
         let auth_keypair: AuthenticKeypair<X25519Spec> = dh_keys.into_authentic(&value.1).unwrap();
-        let noise_stream = NoiseStream(value.0, HandshakeMode, PhantomData::<T>);
+        let noise_stream = NoiseStream(value.0, HandshakeMode);
         //let secret_key  = value.1.keypair.secret().clone();
         //let auth_keypair = value.1;
         let result = build_handshake_session(
