@@ -2,26 +2,26 @@
 //! The framework uses declarative approach to perform handshake. Each handshake contains list of token actions to execute. 
 //! The token and Token actions are pre declared for each handshake type  and the handshake executes each action in the given order 
 
-use std::mem;
+
 use bytes::BytesMut;
 use futures::future::BoxFuture;
 use futures::{FutureExt};
 use quick_protobuf::{BytesReader, MessageRead, MessageWrite, Writer};
 use crate::proto::identity_signature::proto::IdentityAndSignature;
-use tracing::{event, span, Level, Span, trace};
+use tracing::{event, Level, trace};
 
 use crate::crypto::{CipherState, public_from_bytes, verify};
 use crate::noiseio::*;
-use snow::types::{Cipher, Dh, Hash, Random};
+use snow::types::{ Dh, Hash, Random};
 use snow::Error;
-use tokio::io::{AsyncRead, AsyncWrite};
-use tokio::net::TcpStream;
+
+
 use crate::buffer::NoiseBuffer;
-use crate::errors::NoiseError::{MissingRemoteEphemeralKey, MissingRemoteStaticKey};
+
 
 use crate::constants::{CIPHERKEYLEN, TAGLEN, MAXDHLEN, MAXHASHLEN, EXTRA_ENCRYPT_SPACE};
 use crate::errors::NoiseError;
-use crate::noisepeer::{Config, HandshakeMode, IORequest, TransportMode};
+use crate::noisepeer::{Config, HandshakeMode, IORequest};
 
 type RemotePublicKey = [u8; MAXDHLEN];
 type LocalHash = [u8; MAXHASHLEN];
@@ -61,7 +61,7 @@ fn read_identity<T: Config>(handshake_session: &mut HandshakeSession<T>) -> BoxF
         let decrypt_length = handshake_session.symmetric_state.decrypt_and_mix_hash(handshake_session.read_buffer.get_rest(), &mut bytes)?;
         bytes.truncate(decrypt_length);
         let mut reader = BytesReader::from_bytes(&bytes[..]);
-        let mut pb_result = IdentityAndSignature::from_reader(&mut reader, &bytes[..])?;
+        let pb_result = IdentityAndSignature::from_reader(&mut reader, &bytes[..])?;
 
         handshake_session.remote_keypair_identity.signature = Some(pb_result.identity_sig.to_vec());
         let pk = libp2p_identity::PublicKey::try_decode_protobuf(&pb_result.identity_key)?;
@@ -82,7 +82,7 @@ fn verify_remote_static_key<T: Config>(handshake_session: &HandshakeSession<T>) 
         Some(remote_static_key) => {
             if let Some(remote_id_public_key) = &handshake_session.remote_keypair_identity.public {
                 /*if let Some(remote_static_key_sign) = handshake_session.remote_keypair_identity.signature {*/
-                if (!verify(&remote_id_public_key, &public_from_bytes(&remote_static_key[..handshake_session.dh_len()])?, &handshake_session.remote_keypair_identity.signature)) {
+                if !verify(&remote_id_public_key, &public_from_bytes(&remote_static_key[..handshake_session.dh_len()])?, &handshake_session.remote_keypair_identity.signature) {
                     event!(Level::INFO, "remote identity verification failed");
                     return Err(NoiseError::RemoteStaticKeySignatureVerificaitonFailed);
                 }
@@ -147,6 +147,7 @@ fn clear_read_buffer<T: Config>(handshake_session: &mut HandshakeSession<T>) -> 
 pub struct NoiseTokenAction<T: Config>(Option<IOAction<T>>, Action<T>, Option<IOAction<T>>);
 
 ///Noise Token represents the enumeration of various possible tokens in Noise protocol
+#[allow(dead_code)]
 enum NoiseToken<T: Config> {
     E {
         action: NoiseTokenAction<T>
@@ -186,9 +187,9 @@ impl<T: Config> NoiseToken<T> {
 
 /// Perform EE(local ephemeral with remote ephemeral) DH operation
 fn initiator_dh_operation_ee<T: Config>(handshake_session: &mut HandshakeSession<T>,
-                                        payload: &[u8]) -> Result<(), NoiseError> {
+                                        #[allow(unused_variables)] payload: &[u8]) -> Result<(), NoiseError> {
     event!(Level::INFO, "performing ee dh operation...");
-    let mut this = handshake_session;
+    let this = handshake_session;
     let mut dh_out = [0u8; MAXDHLEN];
     this.local_ephemeral_key.dh(&this.remote_ephemeral_key.unwrap(), &mut dh_out)?;
     this.symmetric_state.mix_key(&dh_out[..this.dh_len()]);
@@ -198,9 +199,9 @@ fn initiator_dh_operation_ee<T: Config>(handshake_session: &mut HandshakeSession
 
 /// Perform ES(local ephemeral with remote static) DH operation
 fn initiator_dh_operation_es<T: Config>(handshake_session: &mut HandshakeSession<T>,
-                                        payload: &[u8]) -> Result<(), NoiseError> {
+                                        _payload: &[u8]) -> Result<(), NoiseError> {
     event!(Level::INFO, "performing initiator es dh operation...");
-    let mut this = handshake_session;
+    let this = handshake_session;
     let mut dh_out = [0u8; MAXDHLEN];
     this.local_ephemeral_key.dh(&this.remote_static_key.unwrap(), &mut dh_out)?;
     this.symmetric_state.mix_key(&dh_out[..this.dh_len()]);
@@ -210,10 +211,10 @@ fn initiator_dh_operation_es<T: Config>(handshake_session: &mut HandshakeSession
 /// Perform ES(local static with remote ephemeral) DH operation. This is used for responder
 
 fn responder_dh_operation_es<T: Config>(handshake_session: &mut HandshakeSession<T>,
-                                        payload: &[u8],
+                                        _payload: &[u8],
 )-> Result<(), NoiseError>  {
     event!(Level::INFO, "performing responder es dh operation...");
-    let mut this = handshake_session;
+    let this = handshake_session;
     let mut dh_out = [0u8; MAXDHLEN];
     this.local_static_key.dh(&this.remote_ephemeral_key.unwrap(), &mut dh_out)?;
     this.symmetric_state.mix_key(&dh_out[..this.dh_len()]);
@@ -225,7 +226,7 @@ fn responder_dh_operation_es<T: Config>(handshake_session: &mut HandshakeSession
 fn initiator_dh_operation_se<T: Config>(handshake_session: &mut HandshakeSession<T>,
                                         #[allow(unused)] payload: &[u8]) -> Result<(), NoiseError> {
     event!(Level::INFO, "performing se dh operation...");
-    let mut this = handshake_session;
+    let this = handshake_session;
     let mut dh_out = [0u8; MAXDHLEN];
     this.local_static_key.dh(&this.remote_ephemeral_key.unwrap(), &mut dh_out)?;
     this.symmetric_state.mix_key(&dh_out[..this.dh_len()]);
@@ -238,9 +239,9 @@ fn responder_dh_operation_se<T: Config>(handshake_session: &mut HandshakeSession
                                         #[allow(unused)] payload: &[u8],
 ) -> Result<(), NoiseError> {
     event!(Level::INFO, "performing responder se dh operation...");
-    let mut this = handshake_session;
+    let this = handshake_session;
     let mut dh_out = [0u8; MAXDHLEN];
-    this.local_ephemeral_key.dh(&this.remote_static_key.unwrap(), &mut dh_out);
+    this.local_ephemeral_key.dh(&this.remote_static_key.unwrap(), &mut dh_out)?;
     this.symmetric_state.mix_key(&dh_out[..this.dh_len()]);
     Ok(())
 }
@@ -263,7 +264,7 @@ fn write_ephemeral<T: Config>(
 }
 
 fn encrypt_payload_and_mix_hash_initator<T: Config>(handshake_session: &mut HandshakeSession<T>, payload: &[u8]) -> Result<(), NoiseError> {
-    if (handshake_session.initiator) {
+    if handshake_session.initiator {
         let length = handshake_session.symmetric_state.encrypt_and_mix_hash(payload, handshake_session.write_buffer.get_mut_rest(payload.len() + EXTRA_ENCRYPT_SPACE))?;
         handshake_session.write_buffer.trim_to_length_from_index(length);
     }
@@ -303,7 +304,7 @@ fn read_static_key<T: Config>(
         let temp = handshake_session.read_buffer.read_next(dh_len);
         temp
     };
-    if (handshake_session.remote_static_key.is_none()) {
+    if handshake_session.remote_static_key.is_none() {
         let mut remote_key: [u8; MAXDHLEN] = [0; MAXDHLEN];
         handshake_session.symmetric_state
             .decrypt_and_mix_hash(data, &mut remote_key[..dh_len])?;
@@ -327,7 +328,7 @@ pub fn read_ephemeral<T: Config>(handshake_session: &mut HandshakeSession<T>, pa
 
 
     handshake_session.remote_ephemeral_key = Some(key);
-    if (handshake_session.remote_ephemeral_key.is_some()) {
+    if handshake_session.remote_ephemeral_key.is_some() {
         handshake_session.symmetric_state.mix_hash(&handshake_session.remote_ephemeral_key.unwrap()[..ephimeral_key_len]);
     } else {
         return Err(NoiseError::MissingRemoteEphemeralKey);
@@ -337,18 +338,12 @@ pub fn read_ephemeral<T: Config>(handshake_session: &mut HandshakeSession<T>, pa
 }
 
 fn decrypt_payload_and_mix_hash_for_responder<T: Config>(handshake_session: &mut HandshakeSession<T>, payload: &[u8]) -> Result<(), NoiseError> {
-    if (!handshake_session.initiator) {
+    if !handshake_session.initiator {
         let length = handshake_session.symmetric_state.decrypt_and_mix_hash(payload, handshake_session.write_buffer.get_mut_rest(payload.len()))?;
         handshake_session.write_buffer.trim_to_length_from_index(length);
     }
     Ok(())
 }
-
-
-struct MessagePattern<T: Config> {
-    patterns: Vec<NoiseToken<T>>,
-}
-
 
 pub struct NoiseHandshakeType<T: Config> {
     patterns: Vec<NoiseToken<T>>,

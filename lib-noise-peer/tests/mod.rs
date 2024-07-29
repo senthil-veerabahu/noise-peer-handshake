@@ -27,7 +27,6 @@ fn create_noise_peer(stream: DuplexStream, initiator: bool) -> Result<NoisePeer<
 
 #[tokio::test]
 async fn test_e2e_noise_handshake() {
-    let (client, server) = tokio::io::duplex(2048);
     tracing_subscriber::registry()
         .with(fmt::layer())
         .with(EnvFilter::from_default_env().add_directive(Level::DEBUG.into()))
