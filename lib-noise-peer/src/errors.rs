@@ -26,7 +26,7 @@ pub enum NoiseError {
 }
 
 impl From<snow::Error> for NoiseError {
-    fn from(value: snow::Error) -> Self {
+    fn from(_value: snow::Error) -> Self {
 
         return NoiseError::EncryptDecryptError;
     }

@@ -1,26 +1,26 @@
 //! Performs Async Noise IO Operations on the underlying IO Stream
 use std::future::Future;
-use std::io::{Error, Read};
-use std::marker::PhantomData;
+use std::io::{Error};
+
 use std::pin::Pin;
 use std::task::{Context, Poll};
 
-use futures::future::BoxFuture;
-use futures::FutureExt;
-use libp2p_identity::{DecodingError, SigningError};
-use multistream_select::NegotiationError;
+
+
+
+
 use pin_project::pin_project;
-use snow::{HandshakeState, TransportState};
-use tokio::fs::File;
-use tokio::io;
-use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadBuf};
-use tokio::time::sleep;
-use tracing::{Level, trace};
+
+
+
+use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt, ReadBuf};
+
+
 
 use crate::constants::EXTRA_ENCRYPT_SPACE;
 use crate::errors::NoiseError;
-use crate::noiseio::NoiseError::*;
-use crate::noisepeer::{Config, HandshakeMode, IORequest, TCPConfig, TransportMode};
+
+use crate::noisepeer::{Config, HandshakeMode, IORequest, TransportMode};
 
 // /NoiseStream encapsulates the underlying IO stream for async read/write operation
 /// T is the Config object used. S is the Noise Stream Mode(It can be either Handshake mode or Transport mode
@@ -243,7 +243,7 @@ impl<'a, T:Config> Future for NoiseFrameRead<'a, T>{
         let result = this.0.poll_read(cx, read_buf);
 
         match result {
-            Poll::Ready(Ok(read_bytes)) => {
+            Poll::Ready(Ok(_read_bytes)) => {
                 tracing::info!("read bytes of length {}", read_buf.filled().len());
                 if read_buf.remaining() > 0 {
                     //cx.waker().wake_by_ref();
@@ -280,10 +280,14 @@ impl<'a, T:Config> Future for NoiseFrameRead<'a, T>{
 mod test {
     use libp2p_tcp::tokio::TcpStream;
     use tokio::io::DuplexStream;
+    use tokio::io::{AsyncWriteExt, ReadBuf};
+    use tokio::time::sleep;
+    use crate::noiseio::{NoiseFrameWrite, NoiseLengthRead, NoiseLengthWrite};
+    use crate::noiseio::NoiseFrameRead;
 
     use crate::noisepeer::Config;
 
-    use super::*;
+    
 
     struct InMemoryStreamConfig;
 
@@ -297,14 +301,14 @@ mod test {
         let (mut sender, mut receiver) = tokio::io::duplex(2048);
         let message = b"hello";
 
-        sender.write(&u16::to_be_bytes(message.len() as u16)).await;
-        sender.write(message).await;
-        sender.flush().await;
+        let _ = sender.write(&u16::to_be_bytes(message.len() as u16)).await;
+        let _ = sender.write(message).await;
+        let _ = sender.flush().await;
         let mut length_bytes = vec![0 as u8; 2 as usize];
         let mut body_bytes = vec![0 as u8; message.len()];
-        NoiseLengthRead::<InMemoryStreamConfig>(&mut receiver, ReadBuf::new(&mut length_bytes)).await;
+        let _ = NoiseLengthRead::<InMemoryStreamConfig>(&mut receiver, ReadBuf::new(&mut length_bytes)).await;
         assert_eq!(message.len() as u16, u16::from_be_bytes(length_bytes.try_into().unwrap()));
-        NoiseFrameRead::<InMemoryStreamConfig>(&mut receiver, message.len(), ReadBuf::new(&mut body_bytes)).await;
+        let _ = NoiseFrameRead::<InMemoryStreamConfig>(&mut receiver, message.len(), ReadBuf::new(&mut body_bytes)).await;
         body_bytes.truncate(body_bytes.len());
         assert_eq!(String::from_utf8(message.to_vec()), String::from_utf8(body_bytes));
     }

@@ -10,7 +10,7 @@ use crate::handshake::KeypairIdentity;
 
 
 use rand::{Rng, SeedableRng};
-use snow::{Error, HandshakeState};
+use snow::{Error};
 use crate::errors::NoiseError;
 
 

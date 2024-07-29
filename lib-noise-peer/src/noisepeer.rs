@@ -1,7 +1,4 @@
-
-
-use std::marker::PhantomData;
-
+use std::future::Future;
 use multistream_select::{dialer_select_proto, Version};
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::TcpStream;
@@ -17,9 +14,6 @@ pub struct NoisePeer<T: Config> {
     handshake: HandshakeSession<T>,
 }
 
-impl<T: Config> NoisePeer<T> {
-    fn initialize() {}
-}
 
 pub trait Config{
     type IO: AsyncRead + AsyncWrite + Send + Sync + Unpin + 'static;
@@ -67,7 +61,7 @@ impl<T: Config> NoisePeer<T> {
     pub fn finish_handshake(self) -> Result<AuthenticatedNoisePeer<T>, NoiseError> {
         //let  io = self.handshake.underlying_io;
         let initiator = self.handshake.initiator;
-        let mut result = self.handshake.complete_handshake_and_get_keys()?;
+        let result = self.handshake.complete_handshake_and_get_keys()?;
         let keys = result.0;
         let io = result.1;
         Ok(AuthenticatedNoisePeer {
@@ -101,10 +95,10 @@ impl<T: Config> TryInto<AuthenticatedNoisePeer<T>> for NoisePeer<T> {
 
 
 pub trait IORequest {
-    async fn read(& mut self, bytes: & mut Vec<u8>) -> Result<(), NoiseError>;
-    async fn write(& mut self, bytes: & [u8]) -> Result<(), NoiseError>;
+    fn read(& mut self, bytes: & mut Vec<u8>) -> impl Future<Output=Result<(), NoiseError>> + Send;
+    fn write(& mut self, bytes: & [u8]) -> impl Future<Output=Result<(), NoiseError>> + Send;
 
-    async fn flush(& mut self) -> Result<(), NoiseError>;
+    fn flush(& mut self) -> impl Future<Output=Result<(), NoiseError>> + Send;
 }
 
 impl <T:Config> IORequest for AuthenticatedNoisePeer<T>{

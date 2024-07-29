@@ -2,26 +2,26 @@
 //! The framework uses declarative approach to perform handshake. Each handshake contains list of token actions to execute. 
 //! The token and Token actions are pre declared for each handshake type  and the handshake executes each action in the given order 
 
-use std::mem;
+
 use bytes::BytesMut;
 use futures::future::BoxFuture;
 use futures::{FutureExt};
 use quick_protobuf::{BytesReader, MessageRead, MessageWrite, Writer};
 use crate::proto::identity_signature::proto::IdentityAndSignature;
-use tracing::{event, span, Level, Span, trace};
+use tracing::{event, Level, trace};
 
 use crate::crypto::{CipherState, public_from_bytes, verify};
 use crate::noiseio::*;
-use snow::types::{Cipher, Dh, Hash, Random};
+use snow::types::{ Dh, Hash, Random};
 use snow::Error;
-use tokio::io::{AsyncRead, AsyncWrite};
-use tokio::net::TcpStream;
+
+
 use crate::buffer::NoiseBuffer;
-use crate::errors::NoiseError::{MissingRemoteEphemeralKey, MissingRemoteStaticKey};
+
 
 use crate::constants::{CIPHERKEYLEN, TAGLEN, MAXDHLEN, MAXHASHLEN, EXTRA_ENCRYPT_SPACE};
 use crate::errors::NoiseError;
-use crate::noisepeer::{Config, HandshakeMode, IORequest, TransportMode};
+use crate::noisepeer::{Config, HandshakeMode, IORequest};
 
 type RemotePublicKey = [u8; MAXDHLEN];
 type LocalHash = [u8; MAXHASHLEN];
@@ -188,7 +188,7 @@ impl<T: Config> NoiseToken<T> {
 fn initiator_dh_operation_ee<T: Config>(handshake_session: &mut HandshakeSession<T>,
                                         #[allow(unused_variables)] payload: &[u8]) -> Result<(), NoiseError> {
     event!(Level::INFO, "performing ee dh operation...");
-    let mut this = handshake_session;
+    let this = handshake_session;
     let mut dh_out = [0u8; MAXDHLEN];
     this.local_ephemeral_key.dh(&this.remote_ephemeral_key.unwrap(), &mut dh_out)?;
     this.symmetric_state.mix_key(&dh_out[..this.dh_len()]);
@@ -198,9 +198,9 @@ fn initiator_dh_operation_ee<T: Config>(handshake_session: &mut HandshakeSession
 
 /// Perform ES(local ephemeral with remote static) DH operation
 fn initiator_dh_operation_es<T: Config>(handshake_session: &mut HandshakeSession<T>,
-                                        payload: &[u8]) -> Result<(), NoiseError> {
+                                        _payload: &[u8]) -> Result<(), NoiseError> {
     event!(Level::INFO, "performing initiator es dh operation...");
-    let mut this = handshake_session;
+    let this = handshake_session;
     let mut dh_out = [0u8; MAXDHLEN];
     this.local_ephemeral_key.dh(&this.remote_static_key.unwrap(), &mut dh_out)?;
     this.symmetric_state.mix_key(&dh_out[..this.dh_len()]);
@@ -210,10 +210,10 @@ fn initiator_dh_operation_es<T: Config>(handshake_session: &mut HandshakeSession
 /// Perform ES(local static with remote ephemeral) DH operation. This is used for responder
 
 fn responder_dh_operation_es<T: Config>(handshake_session: &mut HandshakeSession<T>,
-                                        payload: &[u8],
+                                        _payload: &[u8],
 )-> Result<(), NoiseError>  {
     event!(Level::INFO, "performing responder es dh operation...");
-    let mut this = handshake_session;
+    let this = handshake_session;
     let mut dh_out = [0u8; MAXDHLEN];
     this.local_static_key.dh(&this.remote_ephemeral_key.unwrap(), &mut dh_out)?;
     this.symmetric_state.mix_key(&dh_out[..this.dh_len()]);
@@ -225,7 +225,7 @@ fn responder_dh_operation_es<T: Config>(handshake_session: &mut HandshakeSession
 fn initiator_dh_operation_se<T: Config>(handshake_session: &mut HandshakeSession<T>,
                                         #[allow(unused)] payload: &[u8]) -> Result<(), NoiseError> {
     event!(Level::INFO, "performing se dh operation...");
-    let mut this = handshake_session;
+    let this = handshake_session;
     let mut dh_out = [0u8; MAXDHLEN];
     this.local_static_key.dh(&this.remote_ephemeral_key.unwrap(), &mut dh_out)?;
     this.symmetric_state.mix_key(&dh_out[..this.dh_len()]);
@@ -238,9 +238,9 @@ fn responder_dh_operation_se<T: Config>(handshake_session: &mut HandshakeSession
                                         #[allow(unused)] payload: &[u8],
 ) -> Result<(), NoiseError> {
     event!(Level::INFO, "performing responder se dh operation...");
-    let mut this = handshake_session;
+    let this = handshake_session;
     let mut dh_out = [0u8; MAXDHLEN];
-    this.local_ephemeral_key.dh(&this.remote_static_key.unwrap(), &mut dh_out);
+    this.local_ephemeral_key.dh(&this.remote_static_key.unwrap(), &mut dh_out)?;
     this.symmetric_state.mix_key(&dh_out[..this.dh_len()]);
     Ok(())
 }

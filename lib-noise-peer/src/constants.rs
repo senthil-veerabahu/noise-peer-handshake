@@ -14,9 +14,8 @@ pub const CIPHERKEYLEN: usize = 32;
 pub const TAGLEN: usize = 16;
 
 /// Max. size of a noise message.
-const MAX_NOISE_MSG_LEN: usize = 65535;
+
 
 /// Max Extra space required to store encrypted data 
 pub const EXTRA_ENCRYPT_SPACE: usize = 1024;
 
-pub(crate) const MAX_FRAME_LEN: usize = MAX_NOISE_MSG_LEN - EXTRA_ENCRYPT_SPACE;
